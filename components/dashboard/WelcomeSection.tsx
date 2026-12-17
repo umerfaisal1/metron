@@ -10,7 +10,7 @@ interface WelcomeSectionProps {
 }
 
 export default function WelcomeSection({
-  userName = 'Usman',
+  userName = 'there',
   onCreateWithAI,
   onImportFile,
   onBlankSpreadsheet,

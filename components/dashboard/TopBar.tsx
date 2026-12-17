@@ -12,9 +12,10 @@ interface TopBarProps {
 export default function TopBar({
   onOpenMobileSidebar,
   onNewSpreadsheet,
-  userName = 'Usman',
-  userEmail = 'usman@metron.ai',
+  userName,
+  userEmail,
 }: TopBarProps) {
+  const displayIdentity = userEmail || userName || 'Account'
   const [showNotifications, setShowNotifications] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -143,9 +144,9 @@ export default function TopBar({
         {/* User Pill (desktop) */}
         <div className="hidden md:flex items-center gap-2 pl-2 border-l border-[#E5EAE7]">
           <div className="w-7 h-7 rounded-full bg-[#0D361C] text-white flex items-center justify-center font-bold text-xs shadow-xs">
-            {userName.charAt(0).toUpperCase()}
+            {displayIdentity.charAt(0).toUpperCase()}
           </div>
-          <span className="text-xs font-medium text-zinc-800" title={userEmail || undefined}>{userName}</span>
+          <span className="text-xs font-medium text-zinc-800" title={userEmail || undefined}>{displayIdentity}</span>
         </div>
 
         {/* Prominent "+ New Spreadsheet" Button */}

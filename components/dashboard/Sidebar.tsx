@@ -14,8 +14,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({
-  userEmail = 'usman@metron.ai',
-  userName = 'Usman',
+  userEmail = null,
+  userName,
   mobileOpen = false,
   onCloseMobile,
   onNewSpreadsheet,
@@ -179,7 +179,7 @@ export default function Sidebar({
                 </div>
                 <div className="truncate">
                   <div className="text-xs font-semibold text-zinc-900 truncate" title={userEmail || undefined}>
-                    {userName}&apos;s Workspace
+                    {userEmail || userName || 'My'}&apos;s Workspace
                   </div>
                   <div className="text-[10px] text-zinc-500 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -307,11 +307,13 @@ export default function Sidebar({
           <div className="flex items-center justify-between p-2 rounded-xl hover:bg-[#F4F7F4] transition-colors">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-[#0D361C] text-white flex items-center justify-center font-bold text-xs flex-shrink-0 shadow-xs">
-                {userName.charAt(0).toUpperCase()}
+                {(userEmail || userName || 'A').charAt(0).toUpperCase()}
               </div>
               <div className="truncate">
-                <div className="text-xs font-semibold text-zinc-900 truncate">{userName}</div>
-                <div className="text-[10px] text-zinc-500 truncate">{userEmail}</div>
+                <div className="text-xs font-semibold text-zinc-900 truncate">{userEmail || userName || 'Account'}</div>
+                {userEmail && userName && userName !== userEmail && (
+                  <div className="text-[10px] text-zinc-500 truncate">{userName}</div>
+                )}
               </div>
             </div>
 

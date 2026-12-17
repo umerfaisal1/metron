@@ -32,9 +32,10 @@ interface DashboardViewProps {
 }
 
 export default function DashboardView({
-  userEmail = 'usman@metron.ai',
-  userName = 'Usman',
+  userEmail = null,
+  userName,
 }: DashboardViewProps) {
+  const displayIdentity = userEmail || userName || 'Account'
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [promptInput, setPromptInput] = useState('')
@@ -262,9 +263,9 @@ export default function DashboardView({
 
           <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#E5EAE7]">
             <div className="w-7 h-7 rounded-full bg-[#0D361C] text-white flex items-center justify-center font-bold text-xs">
-              {userName.charAt(0).toUpperCase()}
+              {displayIdentity.charAt(0).toUpperCase()}
             </div>
-            <span className="text-xs font-medium text-zinc-700" title={userEmail || undefined}>{userName}</span>
+            <span className="text-xs font-medium text-zinc-700" title={userEmail || undefined}>{displayIdentity}</span>
             <SignOutButton className="p-1 border-0 hover:bg-red-50 text-zinc-400 hover:text-red-600 rounded-lg text-xs" />
           </div>
         </div>
