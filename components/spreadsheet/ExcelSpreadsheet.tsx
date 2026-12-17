@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import Link from 'next/link'
 import Handsontable from 'handsontable'
+import { HyperFormula } from 'hyperformula'
 import 'handsontable/styles/handsontable.min.css'
 import 'handsontable/styles/ht-theme-main.min.css'
 import { registerAllModules } from 'handsontable/registry'
@@ -173,7 +174,7 @@ export default function ExcelSpreadsheet({
 
     setActiveCellCoords({ row: r1, col: c1 })
     setActiveCellAddress(toExcelCoord(r1, c1))
-    const val = hot.getDataAtCell(r1, c1)
+    const val = hot.getSourceDataAtCell(r1, c1)
     setFormulaValue(val !== null && val !== undefined ? String(val) : '')
 
     const minRow = Math.min(r1, r2 ?? r1)
@@ -262,26 +263,29 @@ export default function ExcelSpreadsheet({
       outsideClickDeselects: false,
       selectionMode: 'multiple',
       fillHandle: true,
+      formulas: {
+        engine: HyperFormula,
+      },
       className: 'ht-theme-main metron-excel-grid',
       afterSelection: (r, c, r2, c2) => {
         updateSelectionState(r, c, r2, c2)
       },
       afterChange: (changes, source) => {
         if (source === 'loadData') return
-        const updated = hot.getData() as Array<Array<string | number | boolean>>
+        const updated = hot.getSourceData() as Array<Array<string | number | boolean>>
         updateData(updated)
       },
       afterCreateRow: () => {
-        updateData(hot.getData() as Array<Array<string | number | boolean>>)
+        updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
       afterRemoveRow: () => {
-        updateData(hot.getData() as Array<Array<string | number | boolean>>)
+        updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
       afterCreateCol: () => {
-        updateData(hot.getData() as Array<Array<string | number | boolean>>)
+        updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
       afterRemoveCol: () => {
-        updateData(hot.getData() as Array<Array<string | number | boolean>>)
+        updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
     })
 
@@ -312,7 +316,7 @@ export default function ExcelSpreadsheet({
     if (!hotInstanceRef.current) return
     const { row, col } = activeCellCoords
     hotInstanceRef.current.setDataAtCell(row, col, formulaValue)
-    updateData(hotInstanceRef.current.getData() as Array<Array<string | number | boolean>>)
+    updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
   }
 
   // ── Save ────────────────────────────────────────────────────────────────────
@@ -323,7 +327,7 @@ export default function ExcelSpreadsheet({
 
     try {
       const hot = hotInstanceRef.current
-      const currentData = hot ? hot.getData() : gridData
+      const currentData = hot ? hot.getSourceData() : gridData
 
       const res = await fetch('/api/spreadsheets', {
         method: 'POST',
@@ -367,7 +371,7 @@ export default function ExcelSpreadsheet({
 
     try {
       const hot = hotInstanceRef.current
-      const currentData = hot ? hot.getData() : gridData
+      const currentData = hot ? hot.getSourceData() : gridData
 
       const res = await fetch('/api/modify', {
         method: 'POST',
@@ -499,7 +503,7 @@ export default function ExcelSpreadsheet({
     const formulaStr = `=SUM(${aboveCoord}:${endCoord})`
     setFormulaValue(formulaStr)
     hotInstanceRef.current.setDataAtCell(row, col, formulaStr)
-    updateData(hotInstanceRef.current.getData() as Array<Array<string | number | boolean>>)
+    updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
   }
 
   const handleExportXLSX = () => {

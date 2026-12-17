@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import Handsontable from 'handsontable'
+import { HyperFormula } from 'hyperformula'
 import 'handsontable/styles/handsontable.min.css'
 import 'handsontable/styles/ht-theme-main.min.css'
 import { registerAllModules } from 'handsontable/registry'
@@ -42,7 +43,7 @@ export default function HandsontableEditor({
   // Stable callback for data changes
   const handleDataChange = useCallback(
     (hot: Handsontable) => {
-      const currentData = hot.getData() as Array<Array<string | number | boolean>>
+      const currentData = hot.getSourceData() as Array<Array<string | number | boolean>>
       setRowCount(currentData.length)
       if (currentData[0]) setColCount(currentData[0].length)
       onDataChange?.(currentData)
@@ -115,11 +116,14 @@ export default function HandsontableEditor({
       contextMenu: !readOnly,
       outsideClickDeselects: false,
       selectionMode: 'multiple',
+      formulas: {
+        engine: HyperFormula,
+      },
       className: 'ht-theme-main metron-handsontable',
       afterSelection: (row, col) => {
         const coord = getCellCoordName(row, col)
         setSelectedCellInfo(coord)
-        const val = hot.getDataAtCell(row, col)
+        const val = hot.getSourceDataAtCell(row, col)
         setCellValue(val !== null && val !== undefined ? String(val) : '')
       },
       afterChange: (changes, source) => {
