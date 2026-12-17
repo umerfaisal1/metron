@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (id) {
       const { data, error } = await supabase
         .from('spreadsheets')
-        .select('id, title, prompt, columns, data, metadata, created_at, updated_at')
+        .select('id, title, prompt, columns, data, metadata, is_public, share_id, created_at, updated_at')
         .eq('id', id)
         .single()
 
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
 
     let query = supabase
       .from('spreadsheets')
-      .select('id, title, prompt, columns, data, metadata, created_at, updated_at')
+      .select('id, title, prompt, columns, data, metadata, is_public, share_id, created_at, updated_at')
       .order('updated_at', { ascending: false })
       .limit(30)
 

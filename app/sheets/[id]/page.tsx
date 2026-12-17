@@ -37,6 +37,8 @@ export default async function SheetPage({ params }: PageProps) {
     summary: 'Loaded interactive spreadsheet. Edit cells directly or use the AI Assistant tab to modify.',
   }
   let initialCharts: ProcessedChartData[] = []
+  let initialIsPublic = false
+  let initialShareId: string | null = null
 
   // Fetch record and saved charts from Supabase if not a temporary demo ID
   if (id && !id.startsWith('demo-') && !id.startsWith('starter-') && !id.startsWith('local-')) {
@@ -54,6 +56,8 @@ export default async function SheetPage({ params }: PageProps) {
         if (Array.isArray(record.data) && record.data.length > 0) data = record.data
         if (record.prompt) prompt = record.prompt
         if (record.metadata) metadata = record.metadata
+        initialIsPublic = Boolean(record.is_public)
+        initialShareId = record.share_id ?? null
       }
 
       // Fetch saved charts from public.charts
@@ -83,6 +87,8 @@ export default async function SheetPage({ params }: PageProps) {
       initialPrompt={prompt}
       initialMetadata={metadata}
       initialCharts={initialCharts}
+      initialIsPublic={initialIsPublic}
+      initialShareId={initialShareId}
     />
   )
 }

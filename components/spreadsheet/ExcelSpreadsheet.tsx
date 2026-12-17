@@ -34,6 +34,9 @@ interface ExcelSpreadsheetProps {
     notes?: string
   }
   initialCharts?: ProcessedChartData[]
+  initialIsPublic?: boolean
+  initialShareId?: string | null
+  readOnly?: boolean
 }
 
 export default function ExcelSpreadsheet({
@@ -44,6 +47,9 @@ export default function ExcelSpreadsheet({
   initialPrompt,
   initialMetadata,
   initialCharts,
+  initialIsPublic = false,
+  initialShareId = null,
+  readOnly = false,
 }: ExcelSpreadsheetProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const hotInstanceRef = useRef<Handsontable | null>(null)
@@ -78,9 +84,16 @@ export default function ExcelSpreadsheet({
   // Track which slide is currently in view (0 = spreadsheet, 1+ = charts)
   const [activeSlide, setActiveSlide] = useState(0)
 
-  // Import / Export state
+  // Import / Export / Share state
+  const [activeSheetId, setActiveSheetId] = useState<string | undefined>(sheetId)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false)
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false)
+  const [isPublic, setIsPublic] = useState(initialIsPublic)
+  const [shareId, setShareId] = useState<string | null>(initialShareId)
+  const [isUpdatingShare, setIsUpdatingShare] = useState(false)
+  const [shareError, setShareError] = useState<string | null>(null)
+  const [copiedShareLink, setCopiedShareLink] = useState(false)
   const [feedbackNotice, setFeedbackNotice] = useState<{
     type: 'success' | 'error' | 'info'
     message: string
@@ -250,6 +263,7 @@ export default function ExcelSpreadsheet({
       colHeaders,
       columns: columnSettings,
       rowHeaders: true,
+      readOnly,
       licenseKey: 'non-commercial-and-evaluation',
       width: '100%',
       height: '100%',
@@ -259,10 +273,10 @@ export default function ExcelSpreadsheet({
       autoWrapCol: true,
       manualColumnResize: true,
       manualRowResize: true,
-      contextMenu: true,
+      contextMenu: !readOnly,
       outsideClickDeselects: false,
       selectionMode: 'multiple',
-      fillHandle: true,
+      fillHandle: !readOnly,
       formulas: {
         engine: HyperFormula,
       },
@@ -308,12 +322,12 @@ export default function ExcelSpreadsheet({
         hotInstanceRef.current = null
       }
     }
-  }, [initialColumns, initialData, updateData, updateSelectionState])
+  }, [initialColumns, initialData, readOnly, updateData, updateSelectionState])
 
   // ── Formula bar apply ───────────────────────────────────────────────────────
 
   const handleFormulaBarApply = () => {
-    if (!hotInstanceRef.current) return
+    if (readOnly || !hotInstanceRef.current) return
     const { row, col } = activeCellCoords
     hotInstanceRef.current.setDataAtCell(row, col, formulaValue)
     updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
@@ -321,7 +335,8 @@ export default function ExcelSpreadsheet({
 
   // ── Save ────────────────────────────────────────────────────────────────────
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<string | undefined> => {
+    if (readOnly) return activeSheetId
     setIsSaving(true)
     setSaveStatus('Saving...')
 
@@ -333,7 +348,7 @@ export default function ExcelSpreadsheet({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: sheetId,
+          id: activeSheetId,
           title,
           prompt: initialPrompt,
           columns,
@@ -349,14 +364,83 @@ export default function ExcelSpreadsheet({
       const json = await res.json()
       if (res.ok && json.success) {
         setSaveStatus('Saved to Cloud')
+        const savedId = json.spreadsheet?.id as string | undefined
+        if (savedId && savedId !== activeSheetId) {
+          setActiveSheetId(savedId)
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', `/sheets/${savedId}`)
+          }
+        }
+        return savedId || activeSheetId
       } else {
         throw new Error(json.error || 'Failed to save')
       }
     } catch (e: unknown) {
       console.error(e)
       setSaveStatus('Error saving')
+      return undefined
     } finally {
       setIsSaving(false)
+    }
+  }
+
+  // ── Shareable Link ──────────────────────────────────────────────────────────
+
+  const handleToggleShare = async (enable: boolean, regenerate = false) => {
+    if (readOnly) return
+    setIsUpdatingShare(true)
+    setShareError(null)
+    setCopiedShareLink(false)
+
+    try {
+      let targetId = activeSheetId
+      if (!targetId || targetId.startsWith('local-') || targetId.startsWith('demo-') || targetId.startsWith('starter-')) {
+        targetId = await handleSave()
+      }
+
+      if (!targetId || targetId.startsWith('local-') || targetId.startsWith('demo-') || targetId.startsWith('starter-')) {
+        throw new Error('Could not save spreadsheet to cloud before sharing.')
+      }
+
+      const res = await fetch('/api/spreadsheets/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: targetId,
+          enable,
+          regenerate,
+        }),
+      })
+
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to update share settings')
+      }
+
+      setIsPublic(Boolean(json.is_public))
+      setShareId(json.share_id ?? null)
+    } catch (err: unknown) {
+      setShareError(err instanceof Error ? err.message : 'Failed to update share link')
+    } finally {
+      setIsUpdatingShare(false)
+    }
+  }
+
+  const shareUrl =
+    shareId && typeof window !== 'undefined'
+      ? `${window.location.origin}/share/${shareId}`
+      : shareId
+      ? `/share/${shareId}`
+      : ''
+
+  const handleCopyShareLink = async () => {
+    if (!shareUrl) return
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopiedShareLink(true)
+      setTimeout(() => setCopiedShareLink(false), 2000)
+    } catch {
+      setShareError('Could not copy to clipboard. Please copy the link manually.')
     }
   }
 
@@ -587,43 +671,60 @@ export default function ExcelSpreadsheet({
           <div className="h-4 w-px bg-zinc-200 hidden sm:block" />
 
           {/* Quick Undo / Redo */}
-          <div className="hidden sm:flex items-center gap-0.5 text-zinc-500">
-            <button onClick={handleSave} className="p-1 rounded hover:bg-zinc-100 transition-colors" title="Save (Ctrl+S)">
-              <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-              </svg>
-            </button>
-            <button onClick={handleUndo} className="p-1 rounded hover:bg-zinc-100 transition-colors" title="Undo">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 015 5v2m0 0l-4-4m4 4l4-4" />
-              </svg>
-            </button>
-            <button onClick={handleRedo} className="p-1 rounded hover:bg-zinc-100 transition-colors" title="Redo">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a5 5 0 00-5 5v2m0 0l4-4m-4 4l-4-4" />
-              </svg>
-            </button>
-          </div>
+          {!readOnly && (
+            <>
+              <div className="hidden sm:flex items-center gap-0.5 text-zinc-500">
+                <button onClick={handleSave} className="p-1 rounded hover:bg-zinc-100 transition-colors" title="Save (Ctrl+S)">
+                  <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                  </svg>
+                </button>
+                <button onClick={handleUndo} className="p-1 rounded hover:bg-zinc-100 transition-colors" title="Undo">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 015 5v2m0 0l-4-4m4 4l4-4" />
+                  </svg>
+                </button>
+                <button onClick={handleRedo} className="p-1 rounded hover:bg-zinc-100 transition-colors" title="Redo">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a5 5 0 00-5 5v2m0 0l4-4m-4 4l-4-4" />
+                  </svg>
+                </button>
+              </div>
 
-          <div className="h-4 w-px bg-zinc-200 hidden sm:block" />
+              <div className="h-4 w-px bg-zinc-200 hidden sm:block" />
+            </>
+          )}
 
           {/* Title */}
           <div className="flex items-center gap-1.5 min-w-0">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={handleSave}
-              className="bg-transparent hover:bg-zinc-100 focus:bg-white focus:ring-1 focus:ring-[#107C41] px-2 py-0.5 rounded-md font-bold text-xs text-zinc-900 truncate max-w-xs transition-all border border-transparent focus:border-[#107C41] focus:outline-none"
-            />
+            {readOnly ? (
+              <span className="px-2 py-0.5 font-bold text-xs text-zinc-900 truncate max-w-xs">
+                {title}
+              </span>
+            ) : (
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={handleSave}
+                className="bg-transparent hover:bg-zinc-100 focus:bg-white focus:ring-1 focus:ring-[#107C41] px-2 py-0.5 rounded-md font-bold text-xs text-zinc-900 truncate max-w-xs transition-all border border-transparent focus:border-[#107C41] focus:outline-none"
+              />
+            )}
             <span className="text-zinc-400 text-[11px] font-mono hidden md:inline">.xlsx</span>
           </div>
 
-          {/* Cloud Save Badge */}
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10px] text-emerald-800 font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>{saveStatus}</span>
-          </div>
+          {/* Cloud Save / Read-Only Badge */}
+          {readOnly ? (
+            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-zinc-100 border border-zinc-200 text-[10px] text-zinc-700 font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
+              <span>Read-Only Shared View</span>
+            </div>
+          ) : (
+            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10px] text-emerald-800 font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{saveStatus}</span>
+            </div>
+          )}
         </div>
 
         {/* Center: Slide indicator pill (Gamma Presentation Style) */}
@@ -664,7 +765,7 @@ export default function ExcelSpreadsheet({
             </>
           )}
 
-          {charts.length === 0 && (
+          {!readOnly && charts.length === 0 && (
             <button
               type="button"
               onClick={handleGenerateCharts}
@@ -676,18 +777,20 @@ export default function ExcelSpreadsheet({
           )}
         </div>
 
-        {/* Right: Import, Export, Save */}
+        {/* Right: Import, Export, Share, Save */}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsImportModalOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-semibold text-[11px] transition-colors cursor-pointer border border-zinc-200/80"
-          >
-            <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
-            <span>Import</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-semibold text-[11px] transition-colors cursor-pointer border border-zinc-200/80"
+            >
+              <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              <span>Import</span>
+            </button>
+          )}
 
           {/* Export Dropdown */}
           <div className="relative">
@@ -740,13 +843,40 @@ export default function ExcelSpreadsheet({
             )}
           </div>
 
-          <button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#107C41] hover:bg-[#0D6234] text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {isSaving ? 'Saving…' : 'Save'}
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setShareError(null)
+                  setIsShareModalOpen(true)
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors cursor-pointer border ${
+                  isPublic
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-[#107C41] border-emerald-200'
+                    : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border-zinc-200/80'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"
+                  />
+                </svg>
+                <span>{isPublic ? 'Shared' : 'Share'}</span>
+              </button>
+
+              <button
+                onClick={handleSave}
+                disabled={isSaving}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#107C41] hover:bg-[#0D6234] text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isSaving ? 'Saving…' : 'Save'}
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -770,7 +900,9 @@ export default function ExcelSpreadsheet({
       )}
 
       {/* ── 2. RIBBON TABS ────────────────────────────────────────────────── */}
-      <div className="bg-white/80 backdrop-blur-xs border-b border-zinc-200/80 px-4 sm:px-6 pt-1 flex items-center gap-1 text-xs font-medium z-20 flex-shrink-0">
+      {!readOnly && (
+        <>
+          <div className="bg-white/80 backdrop-blur-xs border-b border-zinc-200/80 px-4 sm:px-6 pt-1 flex items-center gap-1 text-xs font-medium z-20 flex-shrink-0">
         {(['home', 'ai', 'insert', 'formulas'] as const).map((tab) => (
           <button
             key={tab}
@@ -981,7 +1113,7 @@ export default function ExcelSpreadsheet({
                   if (hotInstanceRef.current) {
                     const { row, col } = activeCellCoords
                     hotInstanceRef.current.setDataAtCell(row, col, formula)
-                    updateData(hotInstanceRef.current.getData() as Array<Array<string | number | boolean>>)
+                    updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
                   }
                 }}
                 className="px-3 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 font-mono text-xs font-bold text-[#107C41] cursor-pointer shadow-2xs"
@@ -991,7 +1123,9 @@ export default function ExcelSpreadsheet({
             ))}
           </div>
         )}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* AI Context notification banner */}
       {aiNotice && (
@@ -1058,7 +1192,7 @@ export default function ExcelSpreadsheet({
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                     </svg>
                   </button>
-                ) : (
+                ) : !readOnly ? (
                   <button
                     type="button"
                     onClick={handleGenerateCharts}
@@ -1070,7 +1204,7 @@ export default function ExcelSpreadsheet({
                     </svg>
                     <span>Generate Charts</span>
                   </button>
-                )}
+                ) : null}
               </div>
             </div>
 
@@ -1080,46 +1214,53 @@ export default function ExcelSpreadsheet({
                 {activeCellAddress}
               </div>
 
-              <div className="flex items-center gap-0.5 text-zinc-400">
-                <button
-                  onClick={() => {
-                    if (hotInstanceRef.current) {
-                      const val = hotInstanceRef.current.getDataAtCell(activeCellCoords.row, activeCellCoords.col)
-                      setFormulaValue(val ? String(val) : '')
-                    }
-                  }}
-                  className="w-5 h-5 flex items-center justify-center hover:bg-zinc-100 hover:text-red-600 rounded text-xs cursor-pointer"
-                  title="Cancel edit"
-                >
-                  ✕
-                </button>
-                <button
-                  onClick={handleFormulaBarApply}
-                  className="w-5 h-5 flex items-center justify-center hover:bg-zinc-100 hover:text-emerald-700 rounded text-xs font-bold cursor-pointer"
-                  title="Apply formula"
-                >
-                  ✓
-                </button>
-                <button
-                  onClick={handleAutoSum}
-                  className="w-6 h-5 flex items-center justify-center hover:bg-zinc-100 text-[#107C41] font-serif font-bold text-xs cursor-pointer"
-                  title="Insert SUM function"
-                >
-                  fx
-                </button>
-              </div>
+              {!readOnly && (
+                <div className="flex items-center gap-0.5 text-zinc-400">
+                  <button
+                    onClick={() => {
+                      if (hotInstanceRef.current) {
+                        const val = hotInstanceRef.current.getSourceDataAtCell(activeCellCoords.row, activeCellCoords.col)
+                        setFormulaValue(val !== null && val !== undefined ? String(val) : '')
+                      }
+                    }}
+                    className="w-5 h-5 flex items-center justify-center hover:bg-zinc-100 hover:text-red-600 rounded text-xs cursor-pointer"
+                    title="Cancel edit"
+                  >
+                    ✕
+                  </button>
+                  <button
+                    onClick={handleFormulaBarApply}
+                    className="w-5 h-5 flex items-center justify-center hover:bg-zinc-100 hover:text-emerald-700 rounded text-xs font-bold cursor-pointer"
+                    title="Apply formula"
+                  >
+                    ✓
+                  </button>
+                  <button
+                    onClick={handleAutoSum}
+                    className="w-6 h-5 flex items-center justify-center hover:bg-zinc-100 text-[#107C41] font-serif font-bold text-xs cursor-pointer"
+                    title="Insert SUM function"
+                  >
+                    fx
+                  </button>
+                </div>
+              )}
 
               <div className="flex-1 h-6 relative">
                 <input
                   type="text"
                   value={formulaValue}
-                  onChange={(e) => setFormulaValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleFormulaBarApply()
+                  readOnly={readOnly}
+                  onChange={(e) => {
+                    if (!readOnly) setFormulaValue(e.target.value)
                   }}
-                  onBlur={handleFormulaBarApply}
+                  onKeyDown={(e) => {
+                    if (!readOnly && e.key === 'Enter') handleFormulaBarApply()
+                  }}
+                  onBlur={() => {
+                    if (!readOnly) handleFormulaBarApply()
+                  }}
                   className="w-full h-full px-2 text-xs font-mono text-zinc-900 bg-transparent border-none focus:outline-none focus:bg-zinc-50/50 rounded"
-                  placeholder="Type value or formula (e.g. =SUM(A1:A10))"
+                  placeholder={readOnly ? 'Cell value / formula' : 'Type value or formula (e.g. =SUM(A1:A10))'}
                 />
               </div>
             </div>
@@ -1293,12 +1434,117 @@ export default function ExcelSpreadsheet({
       </div>
 
       {/* Spreadsheet Import Modal */}
-      <SpreadsheetImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        currentTitle={title}
-        onImportComplete={handleImportComplete}
-      />
+      {!readOnly && (
+        <SpreadsheetImportModal
+          isOpen={isImportModalOpen}
+          onClose={() => setIsImportModalOpen(false)}
+          currentTitle={title}
+          onImportComplete={handleImportComplete}
+        />
+      )}
+
+      {/* Shareable Link Modal */}
+      {!readOnly && isShareModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl max-w-md w-full p-6 space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-zinc-900">Share Spreadsheet</h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Anyone with the link can view a read-only copy of this spreadsheet and its charts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(false)}
+                className="text-zinc-400 hover:text-zinc-700 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80">
+              <div>
+                <div className="text-xs font-semibold text-zinc-900">Public read-only link</div>
+                <div className="text-[11px] text-zinc-500">
+                  {isPublic ? 'Enabled — viewable by anyone with the link' : 'Disabled — private to you'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isUpdatingShare}
+                onClick={() => handleToggleShare(!isPublic)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                  isPublic ? 'bg-[#107C41]' : 'bg-zinc-300'
+                }`}
+                aria-pressed={isPublic}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${
+                    isPublic ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {isPublic && shareId && (
+              <div className="space-y-2">
+                <label className="block text-[11px] font-semibold text-zinc-700">Shareable URL</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    onFocus={(e) => e.target.select()}
+                    className="flex-1 px-3 py-2 text-xs font-mono bg-zinc-50 border border-zinc-200 rounded-lg text-zinc-800 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="px-3.5 py-2 rounded-lg bg-[#107C41] hover:bg-[#0D6234] text-white text-xs font-semibold transition-colors cursor-pointer flex-shrink-0"
+                  >
+                    {copiedShareLink ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <a
+                    href={shareUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[11px] text-[#107C41] hover:underline font-medium"
+                  >
+                    Open read-only preview ↗
+                  </a>
+                  <button
+                    type="button"
+                    disabled={isUpdatingShare}
+                    onClick={() => handleToggleShare(true, true)}
+                    className="text-[11px] text-zinc-500 hover:text-zinc-800 font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    Regenerate link
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {shareError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                {shareError}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(false)}
+                className="px-4 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
