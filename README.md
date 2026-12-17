@@ -62,6 +62,16 @@ Metron provides client-side import and export for Microsoft Excel (`.xlsx`, `.xl
 
 ---
 
+## Editor Tools (Find & Replace, Sort & Filter, Number Formatting)
+
+The **Home** ribbon in the Spreadsheet Editor includes three productivity tools:
+
+- **Find & Replace** (`Ctrl+F` / `Cmd+F` or **Find & Replace** button): Search across the active sheet, step through matches (`↑` / `↓`), toggle **Match case** or **Match entire cell**, and replace the current match or all matches at once.
+- **Sort & Filter** (**↑ A–Z**, **↓ Z–A**, **Filter**, **Reset**, or column header dropdowns): Sort rows by any column while keeping row values together, apply conditions across multiple columns simultaneously, and clear sorting or filters at any time without altering underlying data.
+- **Number Formatting** (format selector, **$**, **%**, and **Format Col**): Format selected cells or an entire column as **General**, **Number**, **Currency ($)**, **Percentage (%)**, or **Date**. Formatting is preserved when saving/reopening workbooks and reflected in `.xlsx` and `.csv` exports.
+
+---
+
 ## Getting Started
 
 ### Prerequisites
