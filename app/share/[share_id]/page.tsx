@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { mapRowToProcessedChart } from '@/lib/charts/chartPersistence'
 import { ProcessedChartData } from '@/lib/charts/types'
 
+export const instant = false
+
 interface SharePageProps {
   params: Promise<{ share_id: string }>
 }
