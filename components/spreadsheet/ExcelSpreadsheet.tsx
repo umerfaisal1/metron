@@ -13,6 +13,16 @@ import { useSpreadsheetStore } from '@/lib/store/useSpreadsheetStore'
 import ChartSlide from '@/components/charts/ChartSlide'
 import { parseSpreadsheetBuffer } from '@/lib/spreadsheet/fileParser'
 import { ProcessedChartData } from '@/lib/charts/types'
+import FindReplacePanel from './FindReplacePanel'
+import SortFilterPanel, { ActiveColumnFilter, SortState } from './SortFilterPanel'
+import {
+  NumberFormatType,
+  NUMBER_FORMAT_OPTIONS,
+  formatCellValue,
+  getCellFormatKey,
+  isValidNumberFormat,
+} from '@/lib/spreadsheet/numberFormat'
+import { matchesSearchQuery, replaceCellValue } from '@/lib/spreadsheet/searchReplace'
 
 registerAllModules()
 
@@ -21,6 +31,7 @@ export interface ColumnDef {
   type?: string
   source?: string[]
   width?: number
+  numberFormat?: NumberFormatType
 }
 
 interface ExcelSpreadsheetProps {
@@ -32,6 +43,8 @@ interface ExcelSpreadsheetProps {
   initialMetadata?: {
     summary?: string
     notes?: string
+    cellFormats?: Record<string, NumberFormatType>
+    [key: string]: unknown
   }
   initialCharts?: ProcessedChartData[]
   initialIsPublic?: boolean
@@ -65,6 +78,7 @@ export default function ExcelSpreadsheet({
     title,
     columns,
     data: gridData,
+    metadata: storeMetadata,
     charts,
     isGeneratingCharts,
     overallInsight,
@@ -73,6 +87,7 @@ export default function ExcelSpreadsheet({
     setWorkbook,
     setTitle,
     setColumns,
+    updateMetadata,
     updateData,
     setSaveStatus,
     setIsSaving,
@@ -119,6 +134,43 @@ export default function ExcelSpreadsheet({
   const [aiInstruction, setAiInstruction] = useState('')
   const [isAiProcessing, setIsAiProcessing] = useState(false)
   const [aiNotice, setAiNotice] = useState<string | null>(initialMetadata?.summary || null)
+
+  // Find & Replace state
+  const [isFindReplaceOpen, setIsFindReplaceOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
+  const [replaceText, setReplaceText] = useState('')
+  const [caseSensitive, setCaseSensitive] = useState(false)
+  const [wholeCell, setWholeCell] = useState(false)
+  const [searchMatches, setSearchMatches] = useState<Array<{ row: number; col: number }>>([])
+  const [activeMatchIndex, setActiveMatchIndex] = useState<number>(-1)
+
+  // Sort & Filter state
+  const [isSortFilterOpen, setIsSortFilterOpen] = useState(false)
+  const [sortState, setSortState] = useState<SortState | null>(null)
+  const [activeFilters, setActiveFilters] = useState<ActiveColumnFilter[]>([])
+
+  // Number Formatting state & refs (refs keep Handsontable cells renderer fresh without re-init)
+  const initialCellFormats = (() => {
+    const raw = initialMetadata?.cellFormats
+    if (!raw || typeof raw !== 'object') return {}
+    const valid: Record<string, NumberFormatType> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      if (isValidNumberFormat(v)) valid[k] = v
+    }
+    return valid
+  })()
+  const [cellFormats, setCellFormats] = useState<Record<string, NumberFormatType>>(initialCellFormats)
+  const cellFormatsRef = useRef<Record<string, NumberFormatType>>(initialCellFormats)
+  const columnsRef = useRef<ColumnDef[]>(initialColumns || [])
+  const [activeCellFormat, setActiveCellFormat] = useState<NumberFormatType>('general')
+
+  useEffect(() => {
+    cellFormatsRef.current = cellFormats
+  }, [cellFormats])
+
+  useEffect(() => {
+    columnsRef.current = columns
+  }, [columns])
 
   // Initialize Zustand store on mount
   useEffect(() => {
@@ -219,6 +271,14 @@ export default function ExcelSpreadsheet({
       avg: numericCount > 0 ? parseFloat((sum / numericCount).toFixed(2)) : 0,
       hasNumbers: numericCount > 0,
     })
+
+    const physRow = hot.toPhysicalRow(r1)
+    const physCol = hot.toPhysicalColumn(c1)
+    const fmt =
+      cellFormatsRef.current[getCellFormatKey(physRow, physCol)] ||
+      columnsRef.current[physCol]?.numberFormat ||
+      'general'
+    setActiveCellFormat(fmt)
   }, [])
 
   useEffect(() => {
@@ -274,6 +334,10 @@ export default function ExcelSpreadsheet({
       manualColumnResize: true,
       manualRowResize: true,
       contextMenu: !readOnly,
+      dropdownMenu: !readOnly ? ['filter_by_condition', 'filter_by_value', 'filter_action_bar'] : false,
+      columnSorting: true,
+      filters: true,
+      search: true,
       outsideClickDeselects: false,
       selectionMode: 'multiple',
       fillHandle: !readOnly,
@@ -281,8 +345,73 @@ export default function ExcelSpreadsheet({
         engine: HyperFormula,
       },
       className: 'ht-theme-main metron-excel-grid',
+      cells: (row, col) => {
+        const instance = hotInstanceRef.current
+        const physRow = instance ? instance.toPhysicalRow(row) : row
+        const physCol = instance ? instance.toPhysicalColumn(col) : col
+        const key = getCellFormatKey(physRow, physCol)
+        const effectiveFormat =
+          cellFormatsRef.current[key] || columnsRef.current[physCol]?.numberFormat || 'general'
+        if (effectiveFormat === 'general') {
+          return {}
+        }
+        return {
+          renderer: (
+            hotInst: Handsontable,
+            td: HTMLTableCellElement,
+            r: number,
+            c: number,
+            prop: string | number,
+            value: unknown,
+            cellProperties: Handsontable.CellProperties
+          ) => {
+            const formatted = formatCellValue(value, effectiveFormat)
+            Handsontable.renderers.TextRenderer(hotInst, td, r, c, prop, formatted, cellProperties)
+            if (
+              effectiveFormat === 'number' ||
+              effectiveFormat === 'currency' ||
+              effectiveFormat === 'percentage'
+            ) {
+              td.style.textAlign = 'right'
+              td.style.fontVariantNumeric = 'tabular-nums'
+            }
+          },
+        }
+      },
       afterSelection: (r, c, r2, c2) => {
         updateSelectionState(r, c, r2, c2)
+      },
+      afterColumnSort: (_currentSortConfig, destinationSortConfigs) => {
+        if (Array.isArray(destinationSortConfigs) && destinationSortConfigs.length > 0) {
+          const first = destinationSortConfigs[0]
+          if (first.sortOrder === 'asc' || first.sortOrder === 'desc') {
+            setSortState({ column: first.column, sortOrder: first.sortOrder })
+            return
+          }
+        }
+        setSortState(null)
+      },
+      afterFilter: (conditionsStack) => {
+        if (!Array.isArray(conditionsStack) || conditionsStack.length === 0) {
+          setActiveFilters([])
+          return
+        }
+        const mapped: ActiveColumnFilter[] = conditionsStack.map((item) => {
+          const firstCond = item.conditions?.[0]
+          const colTitle = columnsRef.current[item.column]?.title || `Column ${item.column + 1}`
+          const argVal = firstCond?.args?.[0]
+          return {
+            column: item.column,
+            columnTitle: colTitle,
+            condition: firstCond?.name || 'custom',
+            value: Array.isArray(argVal)
+              ? argVal.join(', ')
+              : argVal !== undefined && argVal !== null
+              ? String(argVal)
+              : '',
+          }
+        })
+        setActiveFilters(mapped)
       },
       afterChange: (changes, source) => {
         if (source === 'loadData') return
@@ -324,6 +453,20 @@ export default function ExcelSpreadsheet({
     }
   }, [initialColumns, initialData, readOnly, updateData, updateSelectionState])
 
+  // Keyboard shortcuts for Find & Replace (Ctrl/Cmd + F or H)
+  useEffect(() => {
+    if (readOnly) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
+        e.preventDefault()
+        setIsSortFilterOpen(false)
+        setIsFindReplaceOpen(true)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [readOnly])
+
   // ── Formula bar apply ───────────────────────────────────────────────────────
 
   const handleFormulaBarApply = () => {
@@ -355,8 +498,10 @@ export default function ExcelSpreadsheet({
           data: currentData,
           charts,
           metadata: {
-            summary: aiNotice,
             ...initialMetadata,
+            ...storeMetadata,
+            summary: aiNotice,
+            cellFormats,
           },
         }),
       })
@@ -590,12 +735,287 @@ export default function ExcelSpreadsheet({
     updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
   }
 
+  // ── Find & Replace Handlers ─────────────────────────────────────────────────
+
+  const runSearch = useCallback(
+    (query: string, caseSens: boolean, whole: boolean, preserveSelection = false) => {
+      const hot = hotInstanceRef.current
+      if (!hot) return
+
+      const searchPlugin = hot.getPlugin('search')
+      if (!query) {
+        searchPlugin?.query('')
+        hot.render()
+        setSearchMatches([])
+        setActiveMatchIndex(-1)
+        return
+      }
+
+      const opts = { caseSensitive: caseSens, wholeCell: whole }
+      searchPlugin?.query(query, undefined, (q, value) => matchesSearchQuery(value, q, opts))
+
+      const rows = hot.countRows()
+      const cols = hot.countCols()
+      const matches: Array<{ row: number; col: number }> = []
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const val = hot.getDataAtCell(r, c)
+          if (matchesSearchQuery(val, query, opts)) {
+            matches.push({ row: r, col: c })
+          }
+        }
+      }
+
+      hot.render()
+      setSearchMatches(matches)
+      if (matches.length === 0) {
+        setActiveMatchIndex(-1)
+      } else {
+        setActiveMatchIndex(0)
+        if (!preserveSelection) {
+          hot.selectCell(matches[0].row, matches[0].col)
+        }
+      }
+    },
+    []
+  )
+
+  const handleFindQueryChange = (val: string) => {
+    setFindQuery(val)
+    runSearch(val, caseSensitive, wholeCell)
+  }
+
+  const handleCaseSensitiveChange = (val: boolean) => {
+    setCaseSensitive(val)
+    runSearch(findQuery, val, wholeCell)
+  }
+
+  const handleWholeCellChange = (val: boolean) => {
+    setWholeCell(val)
+    runSearch(findQuery, caseSensitive, val)
+  }
+
+  const handleNextMatch = () => {
+    const hot = hotInstanceRef.current
+    if (!hot || searchMatches.length === 0) return
+    const nextIdx = (activeMatchIndex + 1) % searchMatches.length
+    setActiveMatchIndex(nextIdx)
+    const target = searchMatches[nextIdx]
+    hot.selectCell(target.row, target.col)
+  }
+
+  const handlePrevMatch = () => {
+    const hot = hotInstanceRef.current
+    if (!hot || searchMatches.length === 0) return
+    const prevIdx = (activeMatchIndex - 1 + searchMatches.length) % searchMatches.length
+    setActiveMatchIndex(prevIdx)
+    const target = searchMatches[prevIdx]
+    hot.selectCell(target.row, target.col)
+  }
+
+  const handleReplaceCurrent = () => {
+    const hot = hotInstanceRef.current
+    if (!hot || searchMatches.length === 0 || activeMatchIndex < 0) return
+    const target = searchMatches[activeMatchIndex]
+    const currentVal = hot.getDataAtCell(target.row, target.col)
+    const nextVal = replaceCellValue(currentVal, findQuery, replaceText, {
+      caseSensitive,
+      wholeCell,
+    })
+    hot.setDataAtCell(target.row, target.col, nextVal, 'findReplace')
+    runSearch(findQuery, caseSensitive, wholeCell)
+  }
+
+  const handleReplaceAll = () => {
+    const hot = hotInstanceRef.current
+    if (!hot || searchMatches.length === 0) return
+    const count = searchMatches.length
+    const changes: Array<[number, number, string | number]> = searchMatches.map((m) => {
+      const currentVal = hot.getDataAtCell(m.row, m.col)
+      const nextVal = replaceCellValue(currentVal, findQuery, replaceText, {
+        caseSensitive,
+        wholeCell,
+      })
+      return [m.row, m.col, nextVal]
+    })
+    hot.setDataAtCell(changes, 'findReplace')
+    runSearch(findQuery, caseSensitive, wholeCell, true)
+    setFeedbackNotice({
+      type: 'success',
+      message: `Replaced ${count} ${count === 1 ? 'match' : 'matches'}.`,
+    })
+  }
+
+  const handleCloseFindReplace = () => {
+    setIsFindReplaceOpen(false)
+    const hot = hotInstanceRef.current
+    if (hot) {
+      hot.getPlugin('search')?.query('')
+      hot.render()
+    }
+  }
+
+  // ── Sort & Filter Handlers ──────────────────────────────────────────────────
+
+  const handleSortColumn = (col: number, order: 'asc' | 'desc') => {
+    const hot = hotInstanceRef.current
+    if (!hot || col < 0 || col >= hot.countCols()) return
+    const sortingPlugin = hot.getPlugin('columnSorting')
+    sortingPlugin?.sort({ column: col, sortOrder: order })
+  }
+
+  const handleClearSort = () => {
+    const hot = hotInstanceRef.current
+    if (!hot) return
+    hot.getPlugin('columnSorting')?.clearSort()
+    setSortState(null)
+  }
+
+  const handleApplyFilter = (col: number, condition: string, value: string) => {
+    const hot = hotInstanceRef.current
+    if (!hot || col < 0 || col >= hot.countCols()) return
+    const filtersPlugin = hot.getPlugin('filters')
+    if (!filtersPlugin) return
+    filtersPlugin.removeConditions(col)
+    const args = condition === 'empty' || condition === 'not_empty' ? [] : [value]
+    filtersPlugin.addCondition(col, condition, args)
+    filtersPlugin.filter()
+  }
+
+  const handleRemoveFilter = (col: number) => {
+    const hot = hotInstanceRef.current
+    if (!hot) return
+    const filtersPlugin = hot.getPlugin('filters')
+    if (!filtersPlugin) return
+    filtersPlugin.removeConditions(col)
+    filtersPlugin.filter()
+  }
+
+  const handleClearAllFilters = () => {
+    const hot = hotInstanceRef.current
+    if (!hot) return
+    const filtersPlugin = hot.getPlugin('filters')
+    if (!filtersPlugin) return
+    filtersPlugin.clearConditions()
+    filtersPlugin.filter()
+  }
+
+  // ── Number Formatting Handlers ──────────────────────────────────────────────
+
+  const handleApplyNumberFormat = (format: NumberFormatType, forceColumn = false) => {
+    const hot = hotInstanceRef.current
+    if (!hot || readOnly) return
+
+    const selected = hot.getSelected()
+    if (!selected || selected.length === 0) {
+      setFeedbackNotice({
+        type: 'info',
+        message: 'Select one or more cells (or a column) before applying number formatting.',
+      })
+      return
+    }
+
+    const totalRows = hot.countRows()
+    const isFullColumnSelected =
+      forceColumn ||
+      selected.some(([r1, , r2]) => {
+        const minR = Math.min(r1, r2)
+        const maxR = Math.max(r1, r2)
+        return totalRows > 0 && minR === 0 && maxR === totalRows - 1
+      })
+
+    if (isFullColumnSelected) {
+      const targetCols = new Set<number>()
+      for (const [, c1, , c2] of selected) {
+        const minC = Math.min(c1, c2)
+        const maxC = Math.max(c1, c2)
+        for (let c = minC; c <= maxC; c++) {
+          const physCol = hot.toPhysicalColumn(c)
+          if (physCol >= 0) targetCols.add(physCol)
+        }
+      }
+
+      const nextColumns = columns.map((colDef, idx) =>
+        targetCols.has(idx) ? { ...colDef, numberFormat: format } : colDef
+      )
+      setColumns(nextColumns)
+      columnsRef.current = nextColumns
+
+      // Clear per-cell overrides on formatted columns so the column format applies uniformly
+      const nextCellFormats = { ...cellFormatsRef.current }
+      for (const key of Object.keys(nextCellFormats)) {
+        const parts = key.split(',')
+        const colIdx = Number(parts[1])
+        if (targetCols.has(colIdx)) {
+          delete nextCellFormats[key]
+        }
+      }
+      setCellFormats(nextCellFormats)
+      cellFormatsRef.current = nextCellFormats
+      updateMetadata({ cellFormats: nextCellFormats })
+    } else {
+      const nextCellFormats = { ...cellFormatsRef.current }
+      for (const [r1, c1, r2, c2] of selected) {
+        const minR = Math.min(r1, r2)
+        const maxR = Math.max(r1, r2)
+        const minC = Math.min(c1, c2)
+        const maxC = Math.max(c1, c2)
+        for (let r = minR; r <= maxR; r++) {
+          for (let c = minC; c <= maxC; c++) {
+            const physRow = hot.toPhysicalRow(r)
+            const physCol = hot.toPhysicalColumn(c)
+            if (physRow < 0 || physCol < 0) continue
+            const key = getCellFormatKey(physRow, physCol)
+            const colFormat = columnsRef.current[physCol]?.numberFormat || 'general'
+            if (format === colFormat) {
+              delete nextCellFormats[key]
+            } else {
+              nextCellFormats[key] = format
+            }
+          }
+        }
+      }
+      setCellFormats(nextCellFormats)
+      cellFormatsRef.current = nextCellFormats
+      updateMetadata({ cellFormats: nextCellFormats })
+    }
+
+    setActiveCellFormat(format)
+    hot.render()
+  }
+
+  const buildVisualExportCellFormats = (): Record<string, NumberFormatType> | undefined => {
+    const hot = hotInstanceRef.current
+    if (!hot) return cellFormatsRef.current
+    const rows = hot.countRows()
+    const cols = hot.countCols()
+    const visualFormats: Record<string, NumberFormatType> = {}
+    for (let r = 0; r < rows; r++) {
+      const physRow = hot.toPhysicalRow(r)
+      for (let c = 0; c < cols; c++) {
+        const physCol = hot.toPhysicalColumn(c)
+        const key = getCellFormatKey(physRow, physCol)
+        const fmt = cellFormatsRef.current[key] || columnsRef.current[physCol]?.numberFormat
+        if (fmt && fmt !== 'general') {
+          visualFormats[getCellFormatKey(r, c)] = fmt
+        }
+      }
+    }
+    return visualFormats
+  }
+
   const handleExportXLSX = () => {
     setIsExportMenuOpen(false)
     const hot = hotInstanceRef.current
     const currentData = hot ? (hot.getData() as Array<Array<string | number | boolean>>) : gridData
     try {
-      exportToXLSX({ title, sheetName, columns, data: currentData })
+      exportToXLSX({
+        title,
+        sheetName,
+        columns,
+        data: currentData,
+        cellFormats: buildVisualExportCellFormats(),
+      })
       setFeedbackNotice({ type: 'success', message: `Exported as "${title || 'spreadsheet'}.xlsx"` })
     } catch (err: unknown) {
       setFeedbackNotice({ type: 'error', message: err instanceof Error ? err.message : 'Export failed.' })
@@ -607,7 +1027,12 @@ export default function ExcelSpreadsheet({
     const hot = hotInstanceRef.current
     const currentData = hot ? (hot.getData() as Array<Array<string | number | boolean>>) : gridData
     try {
-      exportToCSV({ title, columns, data: currentData })
+      exportToCSV({
+        title,
+        columns,
+        data: currentData,
+        cellFormats: buildVisualExportCellFormats(),
+      })
       setFeedbackNotice({ type: 'success', message: `Exported as "${title || 'spreadsheet'}.csv"` })
     } catch (err: unknown) {
       setFeedbackNotice({ type: 'error', message: err instanceof Error ? err.message : 'Export failed.' })
@@ -624,6 +1049,11 @@ export default function ExcelSpreadsheet({
     updateData(result.data)
     if (result.newTitle) setTitle(result.newTitle)
     if (result.sheetName) setSheetName(result.sheetName)
+    setCellFormats({})
+    cellFormatsRef.current = {}
+    updateMetadata({ cellFormats: {} })
+    setSortState(null)
+    setActiveFilters([])
     setSaveStatus('Unsaved edits')
 
     if (hotInstanceRef.current) {
@@ -990,12 +1420,160 @@ export default function ExcelSpreadsheet({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
               <button
                 onClick={handleAutoSum}
+                aria-label="Insert AutoSum formula"
                 className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#107C41]/10 hover:bg-[#107C41]/20 text-[#107C41] font-bold text-xs cursor-pointer"
               >
                 <span className="text-sm font-serif">Σ</span> AutoSum
+              </button>
+            </div>
+
+            {/* Number Formatting */}
+            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
+              <label htmlFor="metron-number-format-select" className="sr-only">
+                Number format
+              </label>
+              <select
+                id="metron-number-format-select"
+                aria-label="Number format for selected cells"
+                value={activeCellFormat}
+                onChange={(e) => handleApplyNumberFormat(e.target.value as NumberFormatType)}
+                className="px-2 py-1 rounded-lg bg-white border border-zinc-200/80 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#107C41] cursor-pointer shadow-2xs"
+              >
+                {NUMBER_FORMAT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => handleApplyNumberFormat('currency')}
+                aria-label="Format selection as currency"
+                title="Currency ($)"
+                className={`w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center cursor-pointer transition-colors ${
+                  activeCellFormat === 'currency'
+                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41]'
+                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                $
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyNumberFormat('percentage')}
+                aria-label="Format selection as percentage"
+                title="Percentage (%)"
+                className={`w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center cursor-pointer transition-colors ${
+                  activeCellFormat === 'percentage'
+                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41]'
+                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                %
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyNumberFormat(activeCellFormat, true)}
+                aria-label="Apply current format to entire selected column"
+                title="Apply current number format to entire column"
+                className="px-2 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 text-[11px] font-medium text-zinc-700 cursor-pointer shadow-2xs whitespace-nowrap"
+              >
+                Format Col
+              </button>
+            </div>
+
+            {/* Sort & Filter */}
+            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
+              <button
+                type="button"
+                onClick={() => handleSortColumn(activeCellCoords.col, 'asc')}
+                aria-label="Sort selected column ascending"
+                title="Sort A to Z"
+                className={`px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
+                  sortState?.column === activeCellCoords.col && sortState.sortOrder === 'asc'
+                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
+                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                ↑ A–Z
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSortColumn(activeCellCoords.col, 'desc')}
+                aria-label="Sort selected column descending"
+                title="Sort Z to A"
+                className={`px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
+                  sortState?.column === activeCellCoords.col && sortState.sortOrder === 'desc'
+                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
+                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                ↓ Z–A
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFindReplaceOpen(false)
+                  setIsSortFilterOpen((v) => !v)
+                }}
+                aria-label="Open Sort and Filter panel"
+                aria-expanded={isSortFilterOpen}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
+                  isSortFilterOpen || activeFilters.length > 0 || sortState
+                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
+                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                </svg>
+                <span>Filter</span>
+                {activeFilters.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#107C41] text-white text-[10px] font-bold">
+                    {activeFilters.length}
+                  </span>
+                )}
+              </button>
+              {(sortState || activeFilters.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleClearSort()
+                    handleClearAllFilters()
+                  }}
+                  aria-label="Clear all sorting and filters"
+                  title="Clear Sort & Filters"
+                  className="px-2 py-1 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 text-[11px] font-semibold cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {/* Find & Replace */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSortFilterOpen(false)
+                  setIsFindReplaceOpen((v) => !v)
+                }}
+                aria-label="Open Find and Replace panel"
+                aria-expanded={isFindReplaceOpen}
+                title="Find & Replace (Ctrl+F)"
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
+                  isFindReplaceOpen
+                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
+                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <span>Find &amp; Replace</span>
               </button>
             </div>
           </div>
@@ -1268,6 +1846,43 @@ export default function ExcelSpreadsheet({
             {/* Handsontable Grid Area */}
             <div className="flex-1 w-full overflow-hidden bg-white relative">
               <div ref={containerRef} className="w-full h-full text-xs" />
+
+              {!readOnly && (
+                <>
+                  <FindReplacePanel
+                    isOpen={isFindReplaceOpen}
+                    onClose={handleCloseFindReplace}
+                    findQuery={findQuery}
+                    replaceText={replaceText}
+                    caseSensitive={caseSensitive}
+                    wholeCell={wholeCell}
+                    matchCount={searchMatches.length}
+                    activeMatchIndex={activeMatchIndex}
+                    onFindQueryChange={handleFindQueryChange}
+                    onReplaceTextChange={setReplaceText}
+                    onCaseSensitiveChange={handleCaseSensitiveChange}
+                    onWholeCellChange={handleWholeCellChange}
+                    onNextMatch={handleNextMatch}
+                    onPrevMatch={handlePrevMatch}
+                    onReplaceCurrent={handleReplaceCurrent}
+                    onReplaceAll={handleReplaceAll}
+                  />
+
+                  <SortFilterPanel
+                    isOpen={isSortFilterOpen}
+                    onClose={() => setIsSortFilterOpen(false)}
+                    columns={columns}
+                    selectedCol={activeCellCoords.col}
+                    sortState={sortState}
+                    activeFilters={activeFilters}
+                    onSortColumn={handleSortColumn}
+                    onClearSort={handleClearSort}
+                    onApplyFilter={handleApplyFilter}
+                    onRemoveFilter={handleRemoveFilter}
+                    onClearAllFilters={handleClearAllFilters}
+                  />
+                </>
+              )}
             </div>
 
             {/* Slide Card Bottom Footer: Tabs & Selection Stats */}

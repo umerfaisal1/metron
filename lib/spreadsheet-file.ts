@@ -1,5 +1,13 @@
 import * as XLSX from 'xlsx'
 import { ColumnDef } from '@/components/spreadsheet/ExcelSpreadsheet'
+import {
+  NumberFormatType,
+  formatCellValue,
+  getCellFormatKey,
+  getExcelNumberFormat,
+  parseDateValue,
+  parseNumericInput,
+} from '@/lib/spreadsheet/numberFormat'
 
 export interface SheetPreviewData {
   sheetName: string
@@ -244,8 +252,9 @@ export function exportToXLSX(options: {
   sheetName?: string
   columns: ColumnDef[]
   data: Array<Array<string | number | boolean>>
+  cellFormats?: Record<string, NumberFormatType>
 }): void {
-  const { title, sheetName = 'Sheet1', columns, data } = options
+  const { title, sheetName = 'Sheet1', columns, data, cellFormats } = options
 
   const headers = columns && columns.length > 0
     ? columns.map((c, i) => c.title || `Column ${i + 1}`)
@@ -255,6 +264,38 @@ export function exportToXLSX(options: {
 
   const workbook = XLSX.utils.book_new()
   const worksheet = XLSX.utils.aoa_to_sheet(rows)
+
+  // Apply Excel number formats to cells where configured
+  if (data && data.length > 0) {
+    for (let r = 0; r < data.length; r++) {
+      const row = data[r] || []
+      for (let c = 0; c < row.length; c++) {
+        const format = cellFormats?.[getCellFormatKey(r, c)] || columns?.[c]?.numberFormat || 'general'
+        const excelFmt = getExcelNumberFormat(format)
+        if (!excelFmt) continue
+
+        const addr = XLSX.utils.encode_cell({ r: r + 1, c })
+        const cell = worksheet[addr]
+        if (!cell) continue
+
+        if (format === 'date') {
+          const parsedDate = parseDateValue(cell.v)
+          if (parsedDate) {
+            cell.t = 'd'
+            cell.v = parsedDate
+            cell.z = excelFmt
+          }
+        } else {
+          const parsedNum = parseNumericInput(cell.v)
+          if (parsedNum !== null) {
+            cell.t = 'n'
+            cell.v = parsedNum
+            cell.z = excelFmt
+          }
+        }
+      }
+    }
+  }
 
   // Configure column widths if specified
   if (columns && columns.length > 0) {
@@ -295,14 +336,23 @@ export function exportToCSV(options: {
   title: string
   columns: ColumnDef[]
   data: Array<Array<string | number | boolean>>
+  cellFormats?: Record<string, NumberFormatType>
 }): void {
-  const { title, columns, data } = options
+  const { title, columns, data, cellFormats } = options
 
   const headers = columns && columns.length > 0
     ? columns.map((c, i) => c.title || `Column ${i + 1}`)
     : (data[0] || []).map((_, i) => `Column ${i + 1}`)
 
-  const rows: Array<Array<string | number | boolean>> = [headers, ...(data || [])]
+  const formattedData = (data || []).map((row, r) =>
+    (row || []).map((val, c) => {
+      const format = cellFormats?.[getCellFormatKey(r, c)] || columns?.[c]?.numberFormat || 'general'
+      if (format === 'general') return val
+      return formatCellValue(val, format)
+    })
+  )
+
+  const rows: Array<Array<string | number | boolean>> = [headers, ...formattedData]
 
   const worksheet = XLSX.utils.aoa_to_sheet(rows)
   const csvContent = XLSX.utils.sheet_to_csv(worksheet)

@@ -65,6 +65,13 @@ body {
   background-color: rgba(16, 124, 65, 0.12) !important;
 }
 
+.metron-excel-grid .handsontable td.htSearchResult,
+.metron-handsontable .handsontable td.htSearchResult {
+  background-color: #fef3c7 !important;
+  color: #78350f !important;
+  font-weight: 600 !important;
+}
+
 .metron-excel-grid .handsontable .current {
   border: 2px solid #107c41 !important;
 }

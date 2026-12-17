@@ -45,6 +45,7 @@ interface SpreadsheetState {
   }) => void
   setTitle: (title: string) => void
   setColumns: (columns: ColumnDef[]) => void
+  updateMetadata: (patch: Record<string, unknown>) => void
   setActiveView: (view: ViewMode) => void
   updateData: (newData: Array<Array<string | number | boolean>>) => void
   updateCell: (row: number, col: number, value: string | number | boolean) => void
@@ -89,6 +90,11 @@ export const useSpreadsheetStore = create<SpreadsheetState>((set, get) => ({
 
   setTitle: (title) => set({ title, saveStatus: 'Unsaved edits' }),
   setColumns: (columns) => set({ columns, saveStatus: 'Unsaved edits' }),
+  updateMetadata: (patch) =>
+    set((state) => ({
+      metadata: { ...state.metadata, ...patch },
+      saveStatus: 'Unsaved edits',
+    })),
   setActiveView: (activeView) => set({ activeView }),
 
   updateData: (newData) => {
