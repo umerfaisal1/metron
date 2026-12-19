@@ -1210,6 +1210,19 @@ export default function ExcelSpreadsheet({
         {/* Right: Import, Export, Share, Save */}
         <div className="flex items-center gap-2">
           {!readOnly && (
+            <Link
+              href={sheetId && !sheetId.startsWith('local-') && !sheetId.startsWith('demo-') ? `/presentations?spreadsheetId=${sheetId}` : '/presentations'}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EAF5EE] hover:bg-[#D8EFE0] text-[#0D361C] font-semibold text-[11px] transition-colors cursor-pointer border border-[#CBE4D3]"
+              title="Create Presentation from this spreadsheet and its charts"
+            >
+              <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+              </svg>
+              <span>Present</span>
+            </Link>
+          )}
+
+          {!readOnly && (
             <button
               type="button"
               onClick={() => setIsImportModalOpen(true)}

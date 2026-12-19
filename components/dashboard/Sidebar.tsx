@@ -26,7 +26,7 @@ export default function Sidebar({
     {
       name: 'Dashboard',
       href: '/dashboard',
-      active: true,
+      active: pathname === '/dashboard',
       icon: (
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
@@ -85,8 +85,10 @@ export default function Sidebar({
     },
     {
       name: 'Presentations',
-      href: '#presentations',
-      badge: 'Beta',
+      href: '/presentations',
+      active: pathname?.startsWith('/presentations'),
+      badge: 'New',
+      badgeType: 'ai',
       icon: (
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
