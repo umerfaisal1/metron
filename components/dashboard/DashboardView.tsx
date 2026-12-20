@@ -8,6 +8,8 @@ import SignOutButton from '@/components/SignOutButton'
 import ImportModal from '@/components/dashboard/ImportModal'
 import { parseSpreadsheetBuffer } from '@/lib/spreadsheet/fileParser'
 import { ColumnDef } from '@/components/spreadsheet/ExcelSpreadsheet'
+import { getTheme } from '@/lib/presentation/themes'
+import { PresentationSlide, PresentationThemeId } from '@/lib/presentation/types'
 import lottie from 'lottie-web'
 import calculatorAnimation from '@/assets/animations/Modified Calculator & Graphs.json'
 import {
@@ -45,7 +47,7 @@ interface PresentationSummary {
   title: string
   subtitle?: string
   themeId?: string
-  slides?: Array<{ id: string }>
+  slides?: PresentationSlide[]
   updatedAt?: string
   updated_at?: string
 }
@@ -71,6 +73,190 @@ const formatDate = (value?: string) => {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function DeckThumbnail({ deck }: { deck: PresentationSummary }) {
+  const theme = getTheme(deck.themeId as PresentationThemeId | undefined)
+  const firstSlide = deck.slides?.[0]
+  const isTitle = firstSlide?.layout === 'title'
+  const layout = firstSlide?.layout || 'executive_summary'
+  const title = firstSlide?.title || deck.title
+  const subtitle = firstSlide?.subtitle || deck.subtitle
+  const slideCount = Array.isArray(deck.slides) ? deck.slides.length : 0
+
+  return (
+    <div
+      className="relative w-full aspect-video rounded-lg overflow-hidden border select-none"
+      style={{
+        backgroundColor: isTitle ? theme.colors.titleSlideBg : theme.colors.background,
+        borderColor: isTitle ? theme.colors.titleSlideBg : theme.colors.border,
+        color: isTitle ? theme.colors.titleSlideText : theme.colors.textPrimary,
+      }}
+    >
+      {!isTitle && (
+        <div className="h-[3px] w-full" style={{ backgroundColor: theme.colors.secondary }} />
+      )}
+
+      {isTitle ? (
+        <div className="h-[calc(100%_-_3px)] flex flex-col justify-center px-4 py-3">
+          <div
+            className="w-7 h-1 rounded-full mb-2"
+            style={{ backgroundColor: theme.colors.accent }}
+          />
+          <div className="text-xs font-bold leading-tight line-clamp-2">{title}</div>
+          {subtitle && (
+            <div className="text-[9px] mt-1 leading-snug line-clamp-2 opacity-75">
+              {subtitle}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-3 flex flex-col gap-2 h-[calc(100%_-_3px)]">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold leading-tight line-clamp-1">{title}</div>
+            {subtitle && (
+              <div
+                className="text-[8px] mt-0.5 line-clamp-1"
+                style={{ color: theme.colors.textMuted }}
+              >
+                {subtitle}
+              </div>
+            )}
+          </div>
+
+          <div className="flex-1 min-h-0">
+            {layout === 'kpi_grid' ? (
+              <div className="grid grid-cols-3 gap-1.5">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="rounded-md border px-1.5 py-1.5"
+                    style={{
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.border,
+                    }}
+                  >
+                    <div
+                      className="h-1 w-2/3 rounded-full mb-1"
+                      style={{ backgroundColor: theme.colors.border }}
+                    />
+                    <div
+                      className="h-1.5 w-1/2 rounded-full"
+                      style={{ backgroundColor: theme.colors.primary, opacity: 0.8 }}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : layout === 'chart_focus' ? (
+              <div
+                className="h-full rounded-md border flex items-end gap-1 px-2 pb-1.5"
+                style={{
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                }}
+              >
+                {[45, 72, 56, 88, 64, 95].map((h, i) => (
+                  <span
+                    key={i}
+                    className="flex-1 rounded-t-sm"
+                    style={{
+                      height: `${h}%`,
+                      backgroundColor: theme.chartPalette[i % theme.chartPalette.length],
+                      opacity: 0.9,
+                    }}
+                  />
+                ))}
+              </div>
+            ) : layout === 'table' ? (
+              <div
+                className="rounded-md border overflow-hidden"
+                style={{ borderColor: theme.colors.border }}
+              >
+                <div className="h-2.5" style={{ backgroundColor: theme.colors.primary }} />
+                {[0, 1].map((i) => (
+                  <div
+                    key={i}
+                    className="flex gap-1 px-1.5 py-1"
+                    style={{
+                      backgroundColor: i % 2 ? theme.colors.surface : theme.colors.background,
+                      borderTop: `1px solid ${theme.colors.border}`,
+                    }}
+                  >
+                    {[0, 1, 2].map((c) => (
+                      <span
+                        key={c}
+                        className="h-1 flex-1 rounded-full"
+                        style={{ backgroundColor: theme.colors.border }}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : layout === 'two_column' || layout === 'comparison' ? (
+              <div className="grid grid-cols-2 gap-1.5 h-full">
+                {[0, 1].map((i) => (
+                  <div
+                    key={i}
+                    className="rounded-md border p-1.5 space-y-1"
+                    style={{
+                      backgroundColor:
+                        i === 0 ? theme.colors.surface : theme.colors.surfaceAlt,
+                      borderColor: theme.colors.border,
+                    }}
+                  >
+                    {[0, 1, 2].map((l) => (
+                      <div key={l} className="flex items-center gap-1">
+                        <span
+                          className="w-1 h-1 rounded-full flex-shrink-0"
+                          style={{ backgroundColor: theme.colors.secondary }}
+                        />
+                        <span
+                          className="h-1 rounded-full flex-1"
+                          style={{ backgroundColor: theme.colors.border }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {(firstSlide?.bullets && firstSlide.bullets.length > 0
+                  ? firstSlide.bullets.slice(0, 2)
+                  : ['Key insight one', 'Key insight two']
+                ).map((b, i) => (
+                  <div key={i} className="flex items-center gap-1.5">
+                    <span
+                      className="w-1 h-1 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: theme.colors.secondary }}
+                    />
+                    <span
+                      className="text-[8px] leading-none truncate"
+                      style={{ color: theme.colors.textSecondary }}
+                    >
+                      {b}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {slideCount > 0 && (
+        <span
+          className="absolute bottom-1.5 right-1.5 text-[9px] font-semibold px-1.5 py-0.5 rounded-md"
+          style={{
+            backgroundColor: isTitle ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.05)',
+            color: isTitle ? theme.colors.titleSlideText : theme.colors.textMuted,
+          }}
+        >
+          {slideCount} {slideCount === 1 ? 'slide' : 'slides'}
+        </span>
+      )}
+    </div>
+  )
 }
 
 export default function DashboardView({
@@ -780,7 +966,7 @@ export default function DashboardView({
                       ? 'Loading…'
                       : `${savedPresentations.length} ${
                           savedPresentations.length === 1 ? 'presentation' : 'presentations'
-                        }`}
+                        } · turn data into decks and open them in the studio`}
                   </p>
                 </div>
                 <Link
@@ -793,11 +979,11 @@ export default function DashboardView({
               </div>
 
               {loadingPresentations ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {[0, 1, 2].map((i) => (
                     <div
                       key={i}
-                      className="h-36 rounded-xl bg-white border border-zinc-200 animate-pulse"
+                      className="h-60 rounded-2xl bg-white border border-zinc-200 animate-pulse"
                     />
                   ))}
                 </div>
@@ -819,54 +1005,68 @@ export default function DashboardView({
                   </Link>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {savedPresentations.map((deck) => (
-                    <div
-                      key={deck.id}
-                      className="relative bg-white rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-sm transition-all"
-                    >
-                      <Link
-                        href={`/presentations/${deck.id}`}
-                        className="block p-4 pr-10"
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {savedPresentations.map((deck) => {
+                    const theme = getTheme(deck.themeId as PresentationThemeId | undefined)
+                    return (
+                      <div
+                        key={deck.id}
+                        className="group relative bg-white rounded-2xl border border-zinc-200 hover:border-emerald-300 hover:shadow-md transition-all overflow-hidden flex flex-col"
                       >
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="w-6 h-6 rounded-md bg-[#EAF5EE] text-[#107C41] flex items-center justify-center flex-shrink-0">
-                            <PresentationIcon className="w-3.5 h-3.5" />
-                          </span>
-                          <h3 className="text-sm font-semibold text-zinc-900 truncate">
-                            {deck.title}
-                          </h3>
-                        </div>
+                        <Link
+                          href={`/presentations/${deck.id}`}
+                          className="block p-3 pb-0"
+                          aria-label={`Open ${deck.title}`}
+                        >
+                          <DeckThumbnail deck={deck} />
+                        </Link>
 
-                        {deck.subtitle && (
-                          <p className="text-xs text-zinc-500 line-clamp-2 mb-3">{deck.subtitle}</p>
-                        )}
+                        <div className="p-4 pt-3 flex-1 flex flex-col">
+                          <Link href={`/presentations/${deck.id}`} className="block">
+                            <h3 className="text-sm font-semibold text-zinc-900 truncate group-hover:text-[#0D361C] transition-colors">
+                              {deck.title}
+                            </h3>
+                            {deck.subtitle && (
+                              <p className="text-xs text-zinc-500 line-clamp-2 mt-1 leading-relaxed">
+                                {deck.subtitle}
+                              </p>
+                            )}
+                          </Link>
 
-                        <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-                          <span className="truncate">
-                            {Array.isArray(deck.slides) ? deck.slides.length : 0}{' '}
-                            {Array.isArray(deck.slides) && deck.slides.length === 1 ? 'slide' : 'slides'}
-                            {deck.themeId ? ` • ${deck.themeId}` : ''}
-                          </span>
-                          {(deck.updatedAt || deck.updated_at) && (
-                            <span className="flex-shrink-0">
-                              {formatDate(deck.updatedAt || deck.updated_at)}
+                          <div className="mt-3 pt-3 border-t border-zinc-100 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2 h-2 rounded-full flex-shrink-0"
+                                style={{ backgroundColor: theme.colors.titleSlideBg }}
+                              />
+                              <span className="truncate">
+                                {Array.isArray(deck.slides) ? deck.slides.length : 0}{' '}
+                                {Array.isArray(deck.slides) && deck.slides.length === 1
+                                  ? 'slide'
+                                  : 'slides'}{' '}
+                                · {theme.name}
+                              </span>
                             </span>
-                          )}
+                            {(deck.updatedAt || deck.updated_at) && (
+                              <span className="flex-shrink-0">
+                                {formatDate(deck.updatedAt || deck.updated_at)}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </Link>
 
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeletePresentation(e, deck.id)}
-                        className="absolute top-3 right-2.5 p-1.5 rounded-md text-zinc-300 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                        title="Delete presentation"
-                        aria-label={`Delete ${deck.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeletePresentation(e, deck.id)}
+                          className="absolute top-5 right-5 z-10 p-1.5 rounded-lg bg-white/90 backdrop-blur border border-zinc-200 text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-red-600 hover:border-red-200 transition-all cursor-pointer"
+                          title="Delete presentation"
+                          aria-label={`Delete ${deck.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </section>

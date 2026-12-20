@@ -123,39 +123,179 @@ export default function SlideRenderer({
   const theme = getTheme(themeId)
 
   if (compact) {
+    const isTitle = slide.layout === 'title'
+    const accent = theme.colors.accent
+    const renderMiniContent = () => {
+      if (slide.layout === 'kpi_grid' && slide.metrics && slide.metrics.length > 0) {
+        return (
+          <div className="grid grid-cols-3 gap-1">
+            {slide.metrics.slice(0, 3).map((m, i) => (
+              <div
+                key={i}
+                className="rounded-[3px] border px-1 py-1 min-w-0"
+                style={{ backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}
+              >
+                <div className="text-[4px] uppercase tracking-wide truncate" style={{ color: theme.colors.textMuted }}>
+                  {m.label}
+                </div>
+                <div className="text-[7px] font-bold truncate" style={{ color: theme.colors.primary }}>
+                  {m.value}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      }
+
+      if (slide.layout === 'chart_focus' && slide.chart) {
+        const series = slide.chart.series[0]?.data || []
+        const max = Math.max(1, ...series.slice(0, 8).map((n) => Math.abs(Number(n) || 0)))
+        return (
+          <div className="h-full flex flex-col">
+            <div
+              className="flex-1 rounded-[3px] border px-1.5 pt-1 flex items-end gap-0.5 overflow-hidden"
+              style={{ backgroundColor: theme.colors.surface, borderColor: theme.colors.border }}
+            >
+              {series.slice(0, 8).map((n, i) => (
+                <div
+                  key={i}
+                  className="flex-1 rounded-t-[1px] min-h-[2px]"
+                  style={{
+                    height: `${Math.max(8, (Math.abs(Number(n) || 0) / max) * 100)}%`,
+                    backgroundColor: theme.chartPalette[i % theme.chartPalette.length],
+                    opacity: 0.9,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        )
+      }
+
+      if (slide.layout === 'table' && slide.table) {
+        return (
+          <div className="rounded-[3px] border overflow-hidden" style={{ borderColor: theme.colors.border }}>
+            <div className="flex gap-1 px-1 py-0.5" style={{ backgroundColor: theme.colors.primary }}>
+              {slide.table.headers.slice(0, 4).map((h, i) => (
+                <div key={i} className="flex-1 text-[4px] font-semibold truncate" style={{ color: theme.colors.titleSlideText }}>
+                  {h}
+                </div>
+              ))}
+            </div>
+            {slide.table.rows.slice(0, 2).map((row, r) => (
+              <div
+                key={r}
+                className="flex gap-1 px-1 py-0.5"
+                style={{ borderTop: `1px solid ${theme.colors.border}`, backgroundColor: r % 2 ? theme.colors.surface : theme.colors.background }}
+              >
+                {row.slice(0, 4).map((cell, c) => (
+                  <div key={c} className="flex-1 text-[4px] truncate" style={{ color: theme.colors.textSecondary }}>
+                    {String(cell)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )
+      }
+
+      if ((slide.layout === 'two_column' || slide.layout === 'comparison') && (slide.bullets?.length || slide.rightColumnBullets?.length)) {
+        return (
+          <div className="grid grid-cols-2 gap-1 h-full">
+            {[slide.bullets || [], slide.rightColumnBullets || []].map((items, col) => (
+              <div
+                key={col}
+                className="rounded-[3px] border px-1 py-1 space-y-0.5 overflow-hidden"
+                style={{
+                  backgroundColor: col === 0 ? theme.colors.surface : theme.colors.surfaceAlt,
+                  borderColor: theme.colors.border,
+                }}
+              >
+                {items.slice(0, 2).map((b, i) => (
+                  <div key={i} className="flex items-start gap-0.5">
+                    <span className="w-0.5 h-0.5 rounded-full mt-[3px] flex-shrink-0" style={{ backgroundColor: accent }} />
+                    <span className="text-[5px] leading-[1.25] line-clamp-2" style={{ color: theme.colors.textSecondary }}>
+                      {b}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )
+      }
+
+      if (slide.bullets && slide.bullets.length > 0) {
+        return (
+          <div className="space-y-1 overflow-hidden">
+            {slide.bullets.slice(0, 3).map((b, i) => (
+              <div key={i} className="flex items-start gap-1">
+                <span className="w-0.5 h-0.5 rounded-full mt-[3px] flex-shrink-0" style={{ backgroundColor: theme.colors.secondary }} />
+                <span className="text-[5px] leading-[1.3] line-clamp-1" style={{ color: theme.colors.textSecondary }}>
+                  {b}
+                </span>
+              </div>
+            ))}
+          </div>
+        )
+      }
+
+      if (slide.body) {
+        return (
+          <div
+            className="rounded-[3px] border px-1.5 py-1 text-[5px] leading-[1.35] line-clamp-3"
+            style={{ backgroundColor: theme.colors.surface, borderColor: theme.colors.border, color: theme.colors.textSecondary }}
+          >
+            {slide.body}
+          </div>
+        )
+      }
+
+      return null
+    }
+
     return (
       <div
-        className="w-full aspect-video rounded-lg overflow-hidden border p-2.5 flex flex-col justify-between select-none"
+        className="w-full aspect-video rounded-lg overflow-hidden border flex flex-col select-none relative"
         style={{
-          backgroundColor:
-            slide.layout === 'title' ? theme.colors.titleSlideBg : theme.colors.background,
-          borderColor: theme.colors.border,
-          color:
-            slide.layout === 'title' ? theme.colors.titleSlideText : theme.colors.textPrimary,
+          backgroundColor: isTitle ? theme.colors.titleSlideBg : theme.colors.background,
+          borderColor: isTitle ? theme.colors.titleSlideBg : theme.colors.border,
+          color: isTitle ? theme.colors.titleSlideText : theme.colors.textPrimary,
         }}
       >
-        <div>
-          <div
-            className="w-5 h-0.5 rounded-full mb-1.5"
-            style={{ backgroundColor: theme.colors.accent }}
-          />
-          <div className="text-[10px] font-bold leading-tight line-clamp-2">{slide.title}</div>
-          {slide.subtitle && (
-            <div
-              className="text-[8px] mt-0.5 line-clamp-1 opacity-75"
-              style={{
-                color:
-                  slide.layout === 'title'
-                    ? theme.colors.titleSlideText
-                    : theme.colors.textMuted,
-              }}
-            >
-              {slide.subtitle}
+        {!isTitle && (
+          <div className="h-[3px] w-full flex-shrink-0" style={{ backgroundColor: theme.colors.secondary }} />
+        )}
+
+        {isTitle ? (
+          <div className="flex-1 flex flex-col justify-center px-3 py-2">
+            <div className="w-5 h-0.5 rounded-full mb-1.5" style={{ backgroundColor: accent }} />
+            <div className="text-[9px] font-bold leading-tight line-clamp-2">{slide.title}</div>
+            {slide.subtitle && (
+              <div className="text-[5px] mt-1 leading-snug line-clamp-2 opacity-75">{slide.subtitle}</div>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="px-2.5 pt-1.5 pb-1 flex-shrink-0">
+              <div className="text-[8px] font-bold leading-tight line-clamp-1">{slide.title}</div>
+              {slide.subtitle && (
+                <div className="text-[5px] mt-0.5 line-clamp-1" style={{ color: theme.colors.textMuted }}>
+                  {slide.subtitle}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="flex items-center justify-between text-[7px] opacity-70">
-          <span className="uppercase tracking-wider">{slide.layout.replace('_', ' ')}</span>
+            <div className="flex-1 px-2.5 pb-1 min-h-0 overflow-hidden">
+              {renderMiniContent()}
+            </div>
+          </>
+        )}
+
+        <div
+          className="px-2.5 pb-1 flex items-center justify-between text-[5px] flex-shrink-0"
+          style={{ color: isTitle ? theme.colors.titleSlideText : theme.colors.textMuted, opacity: isTitle ? 0.65 : 0.85 }}
+        >
+          <span className="uppercase tracking-wider truncate max-w-[70%]">{slide.layout.replace(/_/g, ' ')}</span>
           <span>{slideIndex + 1}</span>
         </div>
       </div>

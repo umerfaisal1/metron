@@ -24,6 +24,7 @@ interface PresentationState {
   setTheme: (themeId: PresentationThemeId) => void
   updateSlide: (slideId: string, patch: Partial<PresentationSlide>) => void
   addSlide: (layout?: SlideLayoutType) => void
+  duplicateSlide: (slideId: string) => void
   deleteSlide: (slideId: string) => void
   moveSlide: (slideId: string, direction: 'up' | 'down') => void
   generateDeck: (input: GeneratePresentationInput | FormData) => Promise<PresentationDeck | null>
@@ -132,6 +133,43 @@ export const usePresentationStore = create<PresentationState>((set, get) => ({
       return {
         deck: updated,
         selectedSlideId: newSlide.id,
+        saveStatus: 'Unsaved changes',
+      }
+    }),
+
+  duplicateSlide: (slideId) =>
+    set((state) => {
+      if (!state.deck) return state
+      const sourceIdx = state.deck.slides.findIndex((s) => s.id === slideId)
+      if (sourceIdx < 0) return state
+      const source = state.deck.slides[sourceIdx]
+      const clone: PresentationSlide = {
+        ...source,
+        id: `slide-${Date.now()}`,
+        order: sourceIdx + 1,
+        title: source.title ? `${source.title} (Copy)` : 'Copy',
+        bullets: source.bullets ? [...source.bullets] : undefined,
+        rightColumnBullets: source.rightColumnBullets ? [...source.rightColumnBullets] : undefined,
+        metrics: source.metrics ? source.metrics.map((m) => ({ ...m })) : undefined,
+        table: source.table
+          ? { ...source.table, headers: [...source.table.headers], rows: source.table.rows.map((r) => [...r]) }
+          : undefined,
+        chart: source.chart
+          ? {
+              ...source.chart,
+              categories: [...source.chart.categories],
+              series: source.chart.series.map((sr) => ({ ...sr, data: [...sr.data] })),
+            }
+          : undefined,
+      }
+      const slides = [...state.deck.slides]
+      slides.splice(sourceIdx + 1, 0, clone)
+      const reordered = slides.map((s, idx) => ({ ...s, order: idx }))
+      const updated = { ...state.deck, slides: reordered, updatedAt: new Date().toISOString() }
+      saveLocalBackup(updated)
+      return {
+        deck: updated,
+        selectedSlideId: clone.id,
         saveStatus: 'Unsaved changes',
       }
     }),
