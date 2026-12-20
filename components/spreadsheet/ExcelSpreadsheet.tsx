@@ -57,6 +57,33 @@ const RIBBON_BTN_ACTIVE =
 const RIBBON_ICON_BTN_ACTIVE =
   'inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#107C41]/40 bg-emerald-50 text-[#107C41] hover:bg-emerald-100 transition-colors cursor-pointer shadow-2xs'
 
+const DEFAULT_COLUMN_WIDTH = 120
+const MIN_COLUMN_WIDTH = 80
+const MAX_COLUMN_WIDTH = 420
+
+function getColumnWidth(col?: ColumnDef): number {
+  if (col && typeof col.width === 'number' && Number.isFinite(col.width) && col.width > 0) {
+    return Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, Math.round(col.width)))
+  }
+  if (col?.title) {
+    return Math.max(
+      DEFAULT_COLUMN_WIDTH,
+      Math.min(220, Math.round(col.title.length * 9 + 32))
+    )
+  }
+  return DEFAULT_COLUMN_WIDTH
+}
+
+function getColumnLetter(index: number): string {
+  let col = index
+  let label = ''
+  while (col >= 0) {
+    label = String.fromCharCode((col % 26) + 65) + label
+    col = Math.floor(col / 26) - 1
+  }
+  return label
+}
+
 export interface ColumnDef {
   title: string
   type?: string
@@ -307,7 +334,7 @@ export default function ExcelSpreadsheet({
     const physCol = hot.toPhysicalColumn(c1)
     const fmt =
       cellFormatsRef.current[getCellFormatKey(physRow, physCol)] ||
-      columnsRef.current[physCol]?.numberFormat ||
+      columnsRef.current[c1]?.numberFormat ||
       'general'
     setActiveCellFormat(fmt)
   }, [])
@@ -326,23 +353,12 @@ export default function ExcelSpreadsheet({
           ['', '', '', '', ''],
         ]
 
-    const colHeaders =
-      Array.isArray(initialColumns) && initialColumns.length > 0
-        ? initialColumns.map((c) => c.title || 'Column')
-        : true
-
-    const columnSettings =
-      Array.isArray(initialColumns) && initialColumns.length > 0
-        ? initialColumns.map((c) => {
-          if (c.type === 'dropdown' && Array.isArray(c.source)) {
-            return { type: 'dropdown', source: c.source }
-          }
-          if (c.type === 'numeric') {
-            return { type: 'numeric' }
-          }
-          return { type: 'text' }
-        })
-        : undefined
+    // Use a function instead of an array/columns option so Handsontable allows
+    // inserting and deleting columns (the `columns` option disables both).
+    const colHeaders = (visualColumnIndex: number) => {
+      const column = columnsRef.current[visualColumnIndex]
+      return column?.title || getColumnLetter(visualColumnIndex)
+    }
 
     if (hotInstanceRef.current) {
       hotInstanceRef.current.destroy()
@@ -352,13 +368,14 @@ export default function ExcelSpreadsheet({
     const hot = new Handsontable(containerRef.current, {
       data: initialRows,
       colHeaders,
-      columns: columnSettings,
       rowHeaders: true,
       readOnly,
       licenseKey: 'non-commercial-and-evaluation',
       width: '100%',
       height: '100%',
       rowHeights: 26,
+      colWidths: (visualColumnIndex: number) =>
+        getColumnWidth(columnsRef.current[visualColumnIndex]),
       stretchH: 'all',
       autoWrapRow: true,
       autoWrapCol: true,
@@ -380,14 +397,21 @@ export default function ExcelSpreadsheet({
         const instance = hotInstanceRef.current
         const physRow = instance ? instance.toPhysicalRow(row) : row
         const physCol = instance ? instance.toPhysicalColumn(col) : col
+        const column = columnsRef.current[col]
+        const cellProps: Record<string, unknown> = {
+          type: 'text',
+        }
+        if (column?.type === 'dropdown' && Array.isArray(column.source)) {
+          cellProps.type = 'dropdown'
+          cellProps.source = column.source
+        } else if (column?.type === 'numeric') {
+          cellProps.type = 'numeric'
+        }
         const key = getCellFormatKey(physRow, physCol)
         const effectiveFormat =
-          cellFormatsRef.current[key] || columnsRef.current[physCol]?.numberFormat || 'general'
-        if (effectiveFormat === 'general') {
-          return {}
-        }
-        return {
-          renderer: (
+          cellFormatsRef.current[key] || column?.numberFormat || 'general'
+        if (effectiveFormat !== 'general') {
+          cellProps.renderer = (
             hotInst: Handsontable,
             td: HTMLTableCellElement,
             r: number,
@@ -406,8 +430,9 @@ export default function ExcelSpreadsheet({
               td.style.textAlign = 'right'
               td.style.fontVariantNumeric = 'tabular-nums'
             }
-          },
+          }
         }
+        return cellProps
       },
       afterSelection: (r, c, r2, c2) => {
         updateSelectionState(r, c, r2, c2)
@@ -455,10 +480,23 @@ export default function ExcelSpreadsheet({
       afterRemoveRow: () => {
         updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
-      afterCreateCol: () => {
+      afterCreateCol: (visualIndex, amount) => {
+        const nextColumns = [...columnsRef.current]
+        for (let i = 0; i < amount; i++) {
+          nextColumns.splice(visualIndex + i, 0, {
+            title: `Column ${nextColumns.length + 1}`,
+            type: 'text',
+          })
+        }
+        columnsRef.current = nextColumns
+        setColumns(nextColumns)
         updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
-      afterRemoveCol: () => {
+      afterRemoveCol: (visualIndex, amount) => {
+        const nextColumns = [...columnsRef.current]
+        nextColumns.splice(visualIndex, amount)
+        columnsRef.current = nextColumns
+        setColumns(nextColumns)
         updateData(hot.getSourceData() as Array<Array<string | number | boolean>>)
       },
     })
@@ -482,7 +520,7 @@ export default function ExcelSpreadsheet({
         hotInstanceRef.current = null
       }
     }
-  }, [initialColumns, initialData, readOnly, updateData, updateSelectionState])
+  }, [initialColumns, initialData, readOnly, updateData, updateSelectionState, setColumns])
 
   // Keyboard shortcuts for Find & Replace (Ctrl/Cmd + F or H)
   useEffect(() => {
@@ -663,12 +701,11 @@ export default function ExcelSpreadsheet({
           }
           setAiNotice(noticeMsg)
           setAiInstruction('')
+          columnsRef.current = mod.columns
 
           if (hotInstanceRef.current) {
             hotInstanceRef.current.loadData(mod.data)
-            hotInstanceRef.current.updateSettings({
-              colHeaders: mod.columns.map((c: ColumnDef) => c.title || 'Column'),
-            })
+            hotInstanceRef.current.render()
           }
         }
 
@@ -697,11 +734,10 @@ export default function ExcelSpreadsheet({
       setTitle(parsed.title)
       setColumns(parsed.activeSheet.columns)
       updateData(parsed.activeSheet.data)
+      columnsRef.current = parsed.activeSheet.columns
       if (hotInstanceRef.current) {
         hotInstanceRef.current.loadData(parsed.activeSheet.data)
-        hotInstanceRef.current.updateSettings({
-          colHeaders: parsed.activeSheet.columns.map((c) => c.title),
-        })
+        hotInstanceRef.current.render()
       }
       setAiNotice(`Imported ${file.name} (${parsed.activeSheet.data.length} rows)`)
     } catch (err) {
@@ -720,11 +756,11 @@ export default function ExcelSpreadsheet({
   }
 
   const handleInsertCol = () => {
-    if (!hotInstanceRef.current) return
-    const sel = hotInstanceRef.current.getSelectedLast()
-    const c = sel ? sel[1] + 1 : hotInstanceRef.current.countCols()
-    hotInstanceRef.current.alter('insert_col_end', c)
-    setColumns([...columns, { title: `Column ${columns.length + 1}`, type: 'text' }])
+    const hot = hotInstanceRef.current
+    if (!hot) return
+    const sel = hot.getSelectedLast()
+    const insertAt = sel ? sel[1] + 1 : hot.countCols()
+    hot.alter('insert_col_start', insertAt)
   }
 
   const handleDeleteRow = () => {
@@ -735,10 +771,15 @@ export default function ExcelSpreadsheet({
   }
 
   const handleDeleteCol = () => {
-    if (!hotInstanceRef.current) return
-    const sel = hotInstanceRef.current.getSelectedLast()
+    const hot = hotInstanceRef.current
+    if (!hot) return
+    const sel = hot.getSelectedLast()
     if (!sel) return
-    hotInstanceRef.current.alter('remove_col', sel[1], 1)
+    if (hot.countCols() <= 1) {
+      setFeedbackNotice({ type: 'info', message: 'A spreadsheet must keep at least one column.' })
+      return
+    }
+    hot.alter('remove_col', sel[1], 1)
   }
 
   const handleUndo = () => {
@@ -957,12 +998,14 @@ export default function ExcelSpreadsheet({
 
     if (isFullColumnSelected) {
       const targetCols = new Set<number>()
+      const targetPhysCols = new Set<number>()
       for (const [, c1, , c2] of selected) {
         const minC = Math.min(c1, c2)
         const maxC = Math.max(c1, c2)
         for (let c = minC; c <= maxC; c++) {
+          targetCols.add(c)
           const physCol = hot.toPhysicalColumn(c)
-          if (physCol >= 0) targetCols.add(physCol)
+          if (physCol >= 0) targetPhysCols.add(physCol)
         }
       }
 
@@ -977,7 +1020,7 @@ export default function ExcelSpreadsheet({
       for (const key of Object.keys(nextCellFormats)) {
         const parts = key.split(',')
         const colIdx = Number(parts[1])
-        if (targetCols.has(colIdx)) {
+        if (targetPhysCols.has(colIdx)) {
           delete nextCellFormats[key]
         }
       }
@@ -997,7 +1040,7 @@ export default function ExcelSpreadsheet({
             const physCol = hot.toPhysicalColumn(c)
             if (physRow < 0 || physCol < 0) continue
             const key = getCellFormatKey(physRow, physCol)
-            const colFormat = columnsRef.current[physCol]?.numberFormat || 'general'
+            const colFormat = columnsRef.current[c]?.numberFormat || 'general'
             if (format === colFormat) {
               delete nextCellFormats[key]
             } else {
@@ -1026,7 +1069,7 @@ export default function ExcelSpreadsheet({
       for (let c = 0; c < cols; c++) {
         const physCol = hot.toPhysicalColumn(c)
         const key = getCellFormatKey(physRow, physCol)
-        const fmt = cellFormatsRef.current[key] || columnsRef.current[physCol]?.numberFormat
+        const fmt = cellFormatsRef.current[key] || columnsRef.current[c]?.numberFormat
         if (fmt && fmt !== 'general') {
           visualFormats[getCellFormatKey(r, c)] = fmt
         }
@@ -1086,17 +1129,11 @@ export default function ExcelSpreadsheet({
     setSortState(null)
     setActiveFilters([])
     setSaveStatus('Unsaved edits')
+    columnsRef.current = result.columns
 
     if (hotInstanceRef.current) {
       hotInstanceRef.current.loadData(result.data)
-      hotInstanceRef.current.updateSettings({
-        colHeaders: result.columns.map((c) => c.title || 'Column'),
-        columns: result.columns.map((c) => {
-          if (c.type === 'dropdown' && Array.isArray(c.source)) return { type: 'dropdown', source: c.source }
-          if (c.type === 'numeric') return { type: 'numeric' }
-          return { type: 'text' }
-        }),
-      })
+      hotInstanceRef.current.render()
     }
 
     setFeedbackNotice({

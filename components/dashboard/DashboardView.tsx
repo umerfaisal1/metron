@@ -8,6 +8,8 @@ import SignOutButton from '@/components/SignOutButton'
 import ImportModal from '@/components/dashboard/ImportModal'
 import { parseSpreadsheetBuffer } from '@/lib/spreadsheet/fileParser'
 import { ColumnDef } from '@/components/spreadsheet/ExcelSpreadsheet'
+import lottie from 'lottie-web'
+import calculatorAnimation from '@/assets/animations/Modified Calculator & Graphs.json'
 import {
   Sparkles,
   Table2,
@@ -55,6 +57,15 @@ interface DashboardViewProps {
   userName?: string
 }
 
+const PLAYFUL_GENERATION_MESSAGES = [
+  'Making your spreadsheet…',
+  'Crunching the numbers…',
+  'Working harder…',
+  'Teaching cells to behave…',
+  'Polishing formulas & charts…',
+  'Almost there…',
+]
+
 const formatDate = (value?: string) => {
   if (!value) return ''
   const d = new Date(value)
@@ -69,16 +80,90 @@ export default function DashboardView({
   const displayIdentity = userEmail || userName || 'Account'
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const createSectionRef = useRef<HTMLElement | null>(null)
+  const lottieContainerRef = useRef<HTMLDivElement | null>(null)
+  const lottieAnimRef = useRef<ReturnType<typeof lottie.loadAnimation> | null>(null)
+  const [lottieTransform, setLottieTransform] = useState<{
+    dx: number
+    dy: number
+    scale: number
+    messageTop: number
+  } | null>(null)
+  const [messageIndex, setMessageIndex] = useState(0)
   const [activeTab, setActiveTab] = useState<DashboardTab>('create')
   const [promptInput, setPromptInput] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
+  const [isCreatingBlank, setIsCreatingBlank] = useState(false)
   const [savedSheets, setSavedSheets] = useState<SpreadsheetSummary[]>([])
   const [loadingSheets, setLoadingSheets] = useState(true)
   const [savedPresentations, setSavedPresentations] = useState<PresentationSummary[]>([])
   const [loadingPresentations, setLoadingPresentations] = useState(true)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
+
+  // Lottie: paused on the create tab, plays once generation starts
+  useEffect(() => {
+    if (activeTab !== 'create') return
+    const container = lottieContainerRef.current
+    if (!container) return
+
+    const anim = lottie.loadAnimation({
+      container,
+      renderer: 'svg',
+      loop: true,
+      autoplay: false,
+      animationData: calculatorAnimation,
+    })
+    anim.goToAndStop(0, true)
+    lottieAnimRef.current = anim
+
+    return () => {
+      anim.destroy()
+      lottieAnimRef.current = null
+    }
+  }, [activeTab])
+
+  useEffect(() => {
+    const anim = lottieAnimRef.current
+    if (!anim) return
+    if (isGenerating) {
+      anim.goToAndStop(0, true)
+      anim.play()
+    } else {
+      anim.goToAndStop(0, true)
+    }
+  }, [isGenerating, activeTab])
+
+  // Rotate playful status lines while generating
+  useEffect(() => {
+    if (!isGenerating) return
+    const interval = setInterval(() => {
+      setMessageIndex((prev) => (prev + 1) % PLAYFUL_GENERATION_MESSAGES.length)
+    }, 2200)
+    return () => clearInterval(interval)
+  }, [isGenerating])
+
+  const computeLottieTarget = () => {
+    const section = createSectionRef.current
+    const el = lottieContainerRef.current
+    if (!section || !el) return
+
+    const rect = el.getBoundingClientRect()
+    const sectionRect = section.getBoundingClientRect()
+    const targetSize = Math.min(Math.max(280, window.innerWidth * 0.52), 540)
+    const scale = targetSize / rect.width
+    const verticalOffset = Math.min(56, sectionRect.height * 0.08)
+    const targetCenterY = sectionRect.height / 2 - verticalOffset
+    const baseCenterY = rect.top - sectionRect.top + rect.height / 2
+    const baseCenterX = rect.left - sectionRect.left + rect.width / 2
+    const dx = sectionRect.width / 2 - baseCenterX
+    const dy = targetCenterY - baseCenterY
+    const messageTop =
+      targetCenterY + (rect.height * scale) / 2 + Math.max(16, sectionRect.height * 0.025)
+
+    setLottieTransform({ dx, dy, scale, messageTop })
+  }
 
   // Fetch saved spreadsheets and presentations
   useEffect(() => {
@@ -128,6 +213,8 @@ export default function DashboardView({
     const promptToUse = (customPrompt || promptInput).trim()
     if (!promptToUse) return
 
+    computeLottieTarget()
+    setMessageIndex(0)
     setIsGenerating(true)
     setGenerateError(null)
 
@@ -151,11 +238,15 @@ export default function DashboardView({
       console.error('Generation error:', err)
       setGenerateError(err instanceof Error ? err.message : 'Generation failed. Please try again.')
       setIsGenerating(false)
+      setLottieTransform(null)
+      setMessageIndex(0)
     }
   }
 
   // Create a blank sheet and navigate to /sheets/[id]
   const handleCreateBlank = async () => {
+    if (isCreatingBlank) return
+    setIsCreatingBlank(true)
     try {
       const res = await fetch('/api/spreadsheets', {
         method: 'POST',
@@ -184,9 +275,12 @@ export default function DashboardView({
       const json = await res.json()
       if (res.ok && json.spreadsheet?.id) {
         router.push(`/sheets/${json.spreadsheet.id}`)
+      } else {
+        setIsCreatingBlank(false)
       }
     } catch (e) {
       console.error(e)
+      setIsCreatingBlank(false)
     }
   }
 
@@ -279,7 +373,7 @@ export default function DashboardView({
   ]
 
   return (
-    <div className="min-h-screen bg-[#F7F8F7] text-[#0D1F14] flex font-sans">
+    <div className="min-h-screen bg-[#F7F8F7] text-[#0D1F14] flex font-sans overflow-x-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -289,7 +383,12 @@ export default function DashboardView({
       />
 
       {/* ── Desktop Sidebar ─────────────────────────────────────────────── */}
-      <aside className="hidden md:flex fixed inset-y-0 left-0 z-30 w-60 lg:w-64 flex-col bg-white border-r border-zinc-200">
+      <aside
+        aria-hidden={isGenerating}
+        className={`hidden md:flex fixed inset-y-0 left-0 z-30 w-60 lg:w-64 flex-col bg-white border-r border-zinc-200 transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isGenerating ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
+        }`}
+      >
         <div className="h-16 px-5 flex items-center border-b border-zinc-100">
           <Link href="/dashboard" className="relative h-8 w-28">
             <Image
@@ -353,9 +452,17 @@ export default function DashboardView({
       </aside>
 
       {/* ── Main Column ─────────────────────────────────────────────────── */}
-      <div className="flex-1 md:pl-60 lg:pl-64 flex flex-col min-h-screen min-w-0">
+      <div
+        className={`flex-1 flex flex-col min-h-screen min-w-0 transition-[padding] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isGenerating ? 'md:pl-0 lg:pl-0' : 'md:pl-60 lg:pl-64'
+        }`}
+      >
         {/* Mobile header */}
-        <header className="md:hidden sticky top-0 z-30 h-14 bg-white border-b border-zinc-200 px-4 flex items-center justify-between">
+        <header
+          className={`md:hidden sticky top-0 z-30 h-14 bg-white border-b border-zinc-200 px-4 flex items-center justify-between transition-all duration-500 ease-out ${
+            isGenerating ? '-translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+          }`}
+        >
           <Link href="/dashboard" className="relative h-7 w-24">
             <Image
               src="/logo.png"
@@ -374,7 +481,11 @@ export default function DashboardView({
         </header>
 
         {/* Mobile tabs */}
-        <div className="md:hidden bg-white border-b border-zinc-200 px-2 flex">
+        <div
+          className={`md:hidden bg-white border-b border-zinc-200 px-2 flex transition-all duration-500 ease-out ${
+            isGenerating ? '-translate-y-2 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+          }`}
+        >
           {navItems.map(({ id, label, Icon }) => {
             const isActive = activeTab === id
             return (
@@ -398,86 +509,154 @@ export default function DashboardView({
         <main className="flex-1 flex flex-col">
           {/* ── CREATE TAB ──────────────────────────────────────────────── */}
           {activeTab === 'create' && (
-            <section className="flex-1 flex items-center justify-center px-5 sm:px-8 py-16">
-              <div className="w-full max-w-2xl">
-                <h1 className="text-3xl sm:text-4xl md:text-[44px] font-bold tracking-tight text-[#0D1F14] text-center leading-tight">
-                  Soon to be your best work
-                </h1>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    handleGenerate()
-                  }}
-                  className="mt-8"
-                >
-                  <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm transition-all focus-within:border-[#0D361C]/40 focus-within:ring-4 focus-within:ring-[#0D361C]/5">
-                    <label htmlFor="dashboard-prompt" className="sr-only">
-                      Describe the spreadsheet you want to create
-                    </label>
-                    <textarea
-                      id="dashboard-prompt"
-                      rows={4}
-                      value={promptInput}
-                      onChange={(e) => setPromptInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          handleGenerate()
+            <section
+              ref={createSectionRef}
+              className="relative flex-1 flex items-center justify-center px-5 sm:px-8 py-12 overflow-hidden"
+            >
+              <div className="w-full max-w-2xl flex flex-col items-center">
+                {/* Lottie: paused above heading, then travels to center and plays */}
+                <div
+                  ref={lottieContainerRef}
+                  aria-hidden="true"
+                  className="w-32 h-32 sm:w-40 sm:h-40 relative z-10 select-none pointer-events-none transition-transform duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                  style={
+                    lottieTransform
+                      ? {
+                          transform: `translate(${lottieTransform.dx}px, ${lottieTransform.dy}px) scale(${lottieTransform.scale})`,
                         }
-                      }}
-                      disabled={isGenerating}
-                      placeholder="Describe the spreadsheet you want to create…"
-                      className="w-full resize-none bg-transparent px-5 pt-4 pb-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none leading-relaxed disabled:opacity-60"
-                    />
-                    <div className="flex items-center justify-between gap-3 px-3 py-2.5 border-t border-zinc-100">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={isUploading || isGenerating}
-                          title="Upload .xlsx, .xls, or .csv"
-                          aria-label="Upload a spreadsheet file"
-                          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {isUploading ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Paperclip className="w-4 h-4" />
-                          )}
-                        </button>
-                        <span className="text-[11px] text-zinc-400 truncate">
-                          {isUploading ? 'Uploading file…' : 'Attach a file (optional)'}
-                        </span>
+                      : undefined
+                  }
+                />
+
+                <div
+                  aria-hidden={isGenerating}
+                  className={`w-full flex flex-col items-center transition-all duration-500 ease-out ${
+                    isGenerating ? 'translate-y-28 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+                  }`}
+                >
+                  <h1 className="text-3xl sm:text-4xl md:text-[44px] font-bold tracking-tight text-[#0D1F14] text-center leading-tight">
+                    Soon to be your best work
+                  </h1>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      handleGenerate()
+                    }}
+                    className="mt-8 w-full"
+                  >
+                    <div className="metron-prompt-glow rounded-[20px] p-[2px] transition-shadow duration-300 focus-within:shadow-[0_14px_46px_-14px_rgba(16,124,65,0.5)]">
+                      <div className="rounded-[18px] bg-white overflow-hidden shadow-sm">
+                        <label htmlFor="dashboard-prompt" className="sr-only">
+                          Describe the spreadsheet you want to create
+                        </label>
+                        <textarea
+                          id="dashboard-prompt"
+                          rows={4}
+                          value={promptInput}
+                          onChange={(e) => setPromptInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault()
+                              handleGenerate()
+                            }
+                          }}
+                          disabled={isGenerating}
+                          placeholder="Describe the spreadsheet you want to create…"
+                          className="w-full resize-none bg-transparent px-5 pt-4 pb-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none leading-relaxed disabled:opacity-60"
+                        />
+                        <div className="flex items-center justify-between gap-3 px-3 py-2.5 border-t border-zinc-100">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              disabled={isUploading || isGenerating}
+                              title="Upload .xlsx, .xls, or .csv"
+                              aria-label="Upload a spreadsheet file"
+                              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {isUploading ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Paperclip className="w-4 h-4" />
+                              )}
+                            </button>
+                            <span className="text-[11px] text-zinc-400 truncate">
+                              {isUploading ? 'Uploading file…' : 'Attach a file (optional)'}
+                            </span>
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={isGenerating || isUploading || !promptInput.trim()}
+                            className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold text-white bg-[#0D361C] hover:bg-[#144D28] disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {isGenerating ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Generating…</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>Generate</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
-
-                      <button
-                        type="submit"
-                        disabled={isGenerating || isUploading || !promptInput.trim()}
-                        className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold text-white bg-[#0D361C] hover:bg-[#144D28] disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        {isGenerating ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Generating…</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Generate</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </>
-                        )}
-                      </button>
                     </div>
-                  </div>
-                </form>
+                  </form>
 
-                {generateError && (
-                  <div className="mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700">
-                    {generateError}
+                  <div className="mt-5 flex items-center justify-center gap-3 w-full">
+                    <span className="hidden sm:block h-px flex-1 max-w-24 bg-zinc-200/80" />
+                    <button
+                      type="button"
+                      onClick={handleCreateBlank}
+                      disabled={isGenerating || isUploading || isCreatingBlank}
+                      className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-zinc-200 hover:border-emerald-300 hover:bg-emerald-50/60 text-xs font-semibold text-zinc-700 hover:text-[#0D361C] shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isCreatingBlank ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#107C41]" />
+                      ) : (
+                        <Table2 className="w-3.5 h-3.5 text-[#107C41]" />
+                      )}
+                      <span>{isCreatingBlank ? 'Opening blank spreadsheet…' : 'Blank spreadsheet'}</span>
+                    </button>
+                    <span className="hidden sm:block h-px flex-1 max-w-24 bg-zinc-200/80" />
                   </div>
-                )}
+
+                  {generateError && (
+                    <div className="mt-4 w-full rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700">
+                      {generateError}
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {/* Generating overlay */}
+              {isGenerating && lottieTransform && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  style={{ top: lottieTransform.messageTop }}
+                  className="absolute inset-x-0 z-20 flex flex-col items-center px-6 text-center pointer-events-none"
+                >
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF5EE] border border-emerald-200/80 text-[#0D361C] text-[11px] font-semibold shadow-2xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>Metron AI</span>
+                  </div>
+                  <h2
+                    key={messageIndex}
+                    className="metron-message-enter mt-3 text-xl sm:text-2xl font-extrabold tracking-tight text-[#0D1F14]"
+                  >
+                    {PLAYFUL_GENERATION_MESSAGES[messageIndex]}
+                  </h2>
+                  <p className="mt-1.5 text-xs sm:text-sm text-zinc-500 max-w-sm">
+                    Hang tight — your spreadsheet will open automatically.
+                  </p>
+                </div>
+              )}
             </section>
           )}
 
