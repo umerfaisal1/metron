@@ -23,8 +23,39 @@ import {
   isValidNumberFormat,
 } from '@/lib/spreadsheet/numberFormat'
 import { matchesSearchQuery, replaceCellValue } from '@/lib/spreadsheet/searchReplace'
+import {
+  Home,
+  Database,
+  Sigma,
+  Sparkles,
+  Bold,
+  Italic,
+  Plus,
+  Minus,
+  ArrowUpAZ,
+  ArrowDownZA,
+  Filter,
+  Search,
+  ArrowRight,
+  Loader2,
+  RotateCcw,
+  BarChart3,
+} from 'lucide-react'
 
 registerAllModules()
+
+const RIBBON_GROUP =
+  'flex flex-col justify-between px-3 first:pl-0 border-r border-zinc-200/80 flex-shrink-0'
+const RIBBON_GROUP_LABEL =
+  'text-[9px] font-semibold uppercase tracking-wider text-zinc-400 select-none mt-1'
+const RIBBON_BTN =
+  'inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 text-xs font-medium hover:bg-zinc-50 hover:border-zinc-300 transition-colors cursor-pointer shadow-2xs whitespace-nowrap'
+const RIBBON_ICON_BTN =
+  'inline-flex items-center justify-center w-8 h-8 rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 transition-colors cursor-pointer shadow-2xs'
+const RIBBON_BTN_ACTIVE =
+  'inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg border border-[#107C41]/40 bg-emerald-50 text-[#107C41] text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer shadow-2xs whitespace-nowrap'
+const RIBBON_ICON_BTN_ACTIVE =
+  'inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#107C41]/40 bg-emerald-50 text-[#107C41] hover:bg-emerald-100 transition-colors cursor-pointer shadow-2xs'
 
 export interface ColumnDef {
   title: string
@@ -115,7 +146,7 @@ export default function ExcelSpreadsheet({
   } | null>(null)
 
   // Active Ribbon Tab
-  const [activeTab, setActiveTab] = useState<'home' | 'ai' | 'insert' | 'formulas'>('home')
+  const [activeTab, setActiveTab] = useState<'home' | 'data' | 'formulas' | 'ai'>('home')
 
   // Formula bar state
   const [activeCellCoords, setActiveCellCoords] = useState<{ row: number; col: number }>({ row: 0, col: 0 })
@@ -288,12 +319,12 @@ export default function ExcelSpreadsheet({
       Array.isArray(initialData) && initialData.length > 0
         ? initialData.map((row) => (Array.isArray(row) ? [...row] : []))
         : [
-            ['', '', '', '', ''],
-            ['', '', '', '', ''],
-            ['', '', '', '', ''],
-            ['', '', '', '', ''],
-            ['', '', '', '', ''],
-          ]
+          ['', '', '', '', ''],
+          ['', '', '', '', ''],
+          ['', '', '', '', ''],
+          ['', '', '', '', ''],
+          ['', '', '', '', ''],
+        ]
 
     const colHeaders =
       Array.isArray(initialColumns) && initialColumns.length > 0
@@ -303,14 +334,14 @@ export default function ExcelSpreadsheet({
     const columnSettings =
       Array.isArray(initialColumns) && initialColumns.length > 0
         ? initialColumns.map((c) => {
-            if (c.type === 'dropdown' && Array.isArray(c.source)) {
-              return { type: 'dropdown', source: c.source }
-            }
-            if (c.type === 'numeric') {
-              return { type: 'numeric' }
-            }
-            return { type: 'text' }
-          })
+          if (c.type === 'dropdown' && Array.isArray(c.source)) {
+            return { type: 'dropdown', source: c.source }
+          }
+          if (c.type === 'numeric') {
+            return { type: 'numeric' }
+          }
+          return { type: 'text' }
+        })
         : undefined
 
     if (hotInstanceRef.current) {
@@ -407,8 +438,8 @@ export default function ExcelSpreadsheet({
             value: Array.isArray(argVal)
               ? argVal.join(', ')
               : argVal !== undefined && argVal !== null
-              ? String(argVal)
-              : '',
+                ? String(argVal)
+                : '',
           }
         })
         setActiveFilters(mapped)
@@ -575,8 +606,8 @@ export default function ExcelSpreadsheet({
     shareId && typeof window !== 'undefined'
       ? `${window.location.origin}/share/${shareId}`
       : shareId
-      ? `/share/${shareId}`
-      : ''
+        ? `/share/${shareId}`
+        : ''
 
   const handleCopyShareLink = async () => {
     if (!shareUrl) return
@@ -1162,11 +1193,10 @@ export default function ExcelSpreadsheet({
           <button
             type="button"
             onClick={() => scrollToSlide(0)}
-            className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeSlide === 0
+            className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${activeSlide === 0
                 ? 'bg-white text-[#107C41] shadow-2xs font-bold'
                 : 'text-zinc-500 hover:text-zinc-900'
-            }`}
+              }`}
           >
             <span>▦</span>
             <span>Spreadsheet</span>
@@ -1181,11 +1211,10 @@ export default function ExcelSpreadsheet({
                     key={i}
                     type="button"
                     onClick={() => scrollToSlide(i + 1)}
-                    className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center transition-all cursor-pointer ${
-                      activeSlide === i + 1
+                    className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center transition-all cursor-pointer ${activeSlide === i + 1
                         ? 'bg-[#107C41] text-white font-bold shadow-2xs'
                         : 'text-zinc-500 hover:bg-zinc-200/80'
-                    }`}
+                      }`}
                     title={`Go to Chart ${i + 1}`}
                   >
                     {i + 1}
@@ -1222,7 +1251,7 @@ export default function ExcelSpreadsheet({
             </Link>
           )}
 
-          {!readOnly && (
+          {/*!readOnly && (
             <button
               type="button"
               onClick={() => setIsImportModalOpen(true)}
@@ -1233,7 +1262,7 @@ export default function ExcelSpreadsheet({
               </svg>
               <span>Import</span>
             </button>
-          )}
+          )*/}
 
           {/* Export Dropdown */}
           <div className="relative">
@@ -1294,11 +1323,10 @@ export default function ExcelSpreadsheet({
                   setShareError(null)
                   setIsShareModalOpen(true)
                 }}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors cursor-pointer border ${
-                  isPublic
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors cursor-pointer border ${isPublic
                     ? 'bg-emerald-50 hover:bg-emerald-100 text-[#107C41] border-emerald-200'
                     : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border-zinc-200/80'
-                }`}
+                  }`}
               >
                 <svg className="w-3.5 h-3.5 text-[#107C41]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -1327,13 +1355,12 @@ export default function ExcelSpreadsheet({
       {feedbackNotice && (
         <div
           role="status"
-          className={`px-4 py-1.5 border-b text-[11px] flex items-center justify-between flex-shrink-0 ${
-            feedbackNotice.type === 'success'
+          className={`px-4 py-1.5 border-b text-[11px] flex items-center justify-between flex-shrink-0 ${feedbackNotice.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : feedbackNotice.type === 'error'
-              ? 'bg-red-50 border-red-200 text-red-900'
-              : 'bg-blue-50 border-blue-200 text-blue-900'
-          }`}
+                ? 'bg-red-50 border-red-200 text-red-900'
+                : 'bg-blue-50 border-blue-200 text-blue-900'
+            }`}
         >
           <span className="truncate">{feedbackNotice.message}</span>
           <button type="button" onClick={() => setFeedbackNotice(null)} className="ml-2 font-bold cursor-pointer">
@@ -1345,375 +1372,378 @@ export default function ExcelSpreadsheet({
       {/* ── 2. RIBBON TABS ────────────────────────────────────────────────── */}
       {!readOnly && (
         <>
-          <div className="bg-white/80 backdrop-blur-xs border-b border-zinc-200/80 px-4 sm:px-6 pt-1 flex items-center gap-1 text-xs font-medium z-20 flex-shrink-0">
-        {(['home', 'ai', 'insert', 'formulas'] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`px-3 py-1.5 rounded-t-lg text-xs font-semibold transition-colors cursor-pointer border-b-2 capitalize ${
-              activeTab === tab
-                ? 'text-[#107C41] border-[#107C41] bg-[#FAF9F7] font-bold shadow-2xs'
-                : 'text-zinc-600 border-transparent hover:bg-zinc-100/70'
-            }`}
+          <div
+            role="tablist"
+            aria-label="Spreadsheet ribbon tabs"
+            className="bg-white border-b border-zinc-200/80 px-4 sm:px-6 flex items-center gap-0.5 text-xs z-20 flex-shrink-0 overflow-x-auto"
           >
-            {tab === 'ai' ? (
-              <span className="flex items-center gap-1.5">
-                AI Assistant
-                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-[#107C41] font-bold">
-                  Agent
-                </span>
-              </span>
-            ) : (
-              tab.charAt(0).toUpperCase() + tab.slice(1)
+            {(
+              [
+                { id: 'home', label: 'Home', Icon: Home },
+                { id: 'data', label: 'Data', Icon: Database },
+                { id: 'formulas', label: 'Formulas', Icon: Sigma },
+                { id: 'ai', label: 'AI Assistant', Icon: Sparkles },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const isActive = activeTab === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveTab(id)}
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-2 -mb-px text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap ${isActive
+                      ? 'text-[#107C41] border-[#107C41] font-bold'
+                      : 'text-zinc-500 border-transparent hover:text-zinc-900 hover:border-zinc-300 font-semibold'
+                    }`}
+                >
+                  <Icon
+                    className={`w-3.5 h-3.5 ${id === 'ai' ? 'text-emerald-500' : isActive ? 'text-[#107C41]' : 'text-zinc-400'}`}
+                  />
+                  <span>{label}</span>
+                  {id === 'ai' && (
+                    <span className="ml-0.5 px-1.5 py-px rounded-full bg-emerald-50 text-[#107C41] text-[9px] font-bold border border-emerald-200">
+                      Agent
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* ── 3. RIBBON ACTION TOOLBAR ──────────────────────────────────────── */}
+          <div
+            role="tabpanel"
+            className="bg-[#FAF9F7] border-b border-zinc-200/80 px-4 sm:px-6 py-1.5 min-h-[60px] flex items-stretch gap-2 text-xs z-20 flex-shrink-0 overflow-x-auto"
+          >
+            {/* Home: format & cell editing */}
+            {activeTab === 'home' && (
+              <>
+                <div className={RIBBON_GROUP}>
+                  <div className="flex items-center gap-1 h-8">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const hot = hotInstanceRef.current
+                        if (!hot) return
+                        const sel = hot.getSelectedLast()
+                        if (!sel) return
+                        hot.setCellMeta(sel[0], sel[1], 'className', 'htBold')
+                        hot.render()
+                      }}
+                      className={RIBBON_ICON_BTN}
+                      title="Bold selected cell"
+                      aria-label="Bold selected cell"
+                    >
+                      <Bold className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const hot = hotInstanceRef.current
+                        if (!hot) return
+                        const sel = hot.getSelectedLast()
+                        if (!sel) return
+                        hot.setCellMeta(sel[0], sel[1], 'className', 'htItalic')
+                        hot.render()
+                      }}
+                      className={RIBBON_ICON_BTN}
+                      title="Italic selected cell"
+                      aria-label="Italic selected cell"
+                    >
+                      <Italic className="w-3.5 h-3.5" />
+                    </button>
+
+                    <span className="w-px h-5 bg-zinc-200 mx-0.5" aria-hidden="true" />
+
+                    <label htmlFor="metron-number-format-select" className="sr-only">
+                      Number format
+                    </label>
+                    <select
+                      id="metron-number-format-select"
+                      aria-label="Number format for selected cells"
+                      value={activeCellFormat}
+                      onChange={(e) => handleApplyNumberFormat(e.target.value as NumberFormatType)}
+                      className="h-8 px-2 rounded-lg bg-white border border-zinc-200 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#107C41] focus:ring-1 focus:ring-[#107C41]/30 cursor-pointer shadow-2xs"
+                    >
+                      {NUMBER_FORMAT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyNumberFormat('currency')}
+                      aria-label="Format selection as currency"
+                      title="Currency ($)"
+                      className={`${activeCellFormat === 'currency' ? RIBBON_ICON_BTN_ACTIVE : RIBBON_ICON_BTN} font-bold`}
+                    >
+                      $
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyNumberFormat('percentage')}
+                      aria-label="Format selection as percentage"
+                      title="Percentage (%)"
+                      className={`${activeCellFormat === 'percentage' ? RIBBON_ICON_BTN_ACTIVE : RIBBON_ICON_BTN} font-bold`}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyNumberFormat(activeCellFormat, true)}
+                      aria-label="Apply current format to entire selected column"
+                      title="Apply current number format to the entire active column"
+                      className={RIBBON_BTN}
+                    >
+                      Format Col
+                    </button>
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Format</span>
+                </div>
+
+                <div className={`${RIBBON_GROUP} last:border-r-0`}>
+                  <div className="flex items-center gap-1 h-8">
+                    <button
+                      type="button"
+                      onClick={handleInsertRow}
+                      title="Insert row below selection"
+                      className={RIBBON_BTN}
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#107C41]" /> Row
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleInsertCol}
+                      title="Insert column to the right of selection"
+                      className={RIBBON_BTN}
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#107C41]" /> Col
+                    </button>
+                    <span className="w-px h-5 bg-zinc-200 mx-0.5" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={handleDeleteRow}
+                      title="Delete selected row"
+                      className={`${RIBBON_BTN} hover:bg-red-50 hover:border-red-200 hover:text-red-700`}
+                    >
+                      <Minus className="w-3.5 h-3.5" /> Row
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteCol}
+                      title="Delete selected column"
+                      className={`${RIBBON_BTN} hover:bg-red-50 hover:border-red-200 hover:text-red-700`}
+                    >
+                      <Minus className="w-3.5 h-3.5" /> Col
+                    </button>
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Cells</span>
+                </div>
+              </>
             )}
-          </button>
-        ))}
-      </div>
 
-      {/* ── 3. RIBBON ACTION TOOLBAR ──────────────────────────────────────── */}
-      <div className="bg-[#FAF9F7] border-b border-zinc-200/80 px-4 sm:px-6 py-1.5 min-h-[48px] flex items-center gap-4 text-xs z-20 flex-shrink-0 overflow-x-auto">
-        {/* Home */}
-        {activeTab === 'home' && (
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1 pr-3 border-r border-zinc-200">
-              <button
-                onClick={() => {
-                  const hot = hotInstanceRef.current
-                  if (!hot) return
-                  const sel = hot.getSelectedLast()
-                  if (!sel) return
-                  hot.setCellMeta(sel[0], sel[1], 'className', 'htBold')
-                  hot.render()
-                }}
-                className="w-7 h-7 font-bold rounded-lg hover:bg-zinc-200/60 text-zinc-800 flex items-center justify-center font-serif text-sm cursor-pointer"
-                title="Bold"
-              >
-                B
-              </button>
-              <button
-                onClick={() => {
-                  const hot = hotInstanceRef.current
-                  if (!hot) return
-                  const sel = hot.getSelectedLast()
-                  if (!sel) return
-                  hot.setCellMeta(sel[0], sel[1], 'className', 'htItalic')
-                  hot.render()
-                }}
-                className="w-7 h-7 italic rounded-lg hover:bg-zinc-200/60 text-zinc-800 flex items-center justify-center font-serif text-sm cursor-pointer"
-                title="Italic"
-              >
-                I
-              </button>
-            </div>
+            {/* Data: sort, filter, find */}
+            {activeTab === 'data' && (
+              <>
+                <div className={RIBBON_GROUP}>
+                  <div className="flex items-center gap-1 h-8">
+                    <button
+                      type="button"
+                      onClick={() => handleSortColumn(activeCellCoords.col, 'asc')}
+                      aria-label="Sort selected column ascending"
+                      title="Sort selected column A to Z"
+                      className={sortState?.column === activeCellCoords.col && sortState.sortOrder === 'asc' ? RIBBON_BTN_ACTIVE : RIBBON_BTN}
+                    >
+                      <ArrowUpAZ className="w-3.5 h-3.5" /> A → Z
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSortColumn(activeCellCoords.col, 'desc')}
+                      aria-label="Sort selected column descending"
+                      title="Sort selected column Z to A"
+                      className={sortState?.column === activeCellCoords.col && sortState.sortOrder === 'desc' ? RIBBON_BTN_ACTIVE : RIBBON_BTN}
+                    >
+                      <ArrowDownZA className="w-3.5 h-3.5" /> Z → A
+                    </button>
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Sort</span>
+                </div>
 
-            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
-              <button
-                onClick={handleInsertRow}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 font-medium text-xs cursor-pointer shadow-2xs"
-              >
-                <span className="font-bold text-[#107C41]">+</span> Row
-              </button>
-              <button
-                onClick={handleInsertCol}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 font-medium text-xs cursor-pointer shadow-2xs"
-              >
-                <span className="font-bold text-[#107C41]">+</span> Col
-              </button>
-              <button
-                onClick={handleDeleteRow}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-red-50 hover:text-red-700 font-medium text-xs cursor-pointer shadow-2xs"
-              >
-                – Row
-              </button>
-              <button
-                onClick={handleDeleteCol}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-red-50 hover:text-red-700 font-medium text-xs cursor-pointer shadow-2xs"
-              >
-                – Col
-              </button>
-            </div>
+                <div className={RIBBON_GROUP}>
+                  <div className="flex items-center gap-1 h-8">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFindReplaceOpen(false)
+                        setIsSortFilterOpen((v) => !v)
+                      }}
+                      aria-label="Open Sort and Filter panel"
+                      aria-expanded={isSortFilterOpen}
+                      className={isSortFilterOpen || activeFilters.length > 0 || sortState ? RIBBON_BTN_ACTIVE : RIBBON_BTN}
+                    >
+                      <Filter className="w-3.5 h-3.5" />
+                      <span>Filter</span>
+                      {activeFilters.length > 0 && (
+                        <span className="ml-0.5 px-1.5 rounded-full bg-[#107C41] text-white text-[10px] font-bold">
+                          {activeFilters.length}
+                        </span>
+                      )}
+                    </button>
+                    {(sortState || activeFilters.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleClearSort()
+                          handleClearAllFilters()
+                        }}
+                        aria-label="Clear all sorting and filters"
+                        title="Clear Sort & Filters"
+                        className={`${RIBBON_BTN} hover:bg-red-50 hover:border-red-200 hover:text-red-700`}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Clear
+                      </button>
+                    )}
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Filter</span>
+                </div>
 
-            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
-              <button
-                onClick={handleAutoSum}
-                aria-label="Insert AutoSum formula"
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#107C41]/10 hover:bg-[#107C41]/20 text-[#107C41] font-bold text-xs cursor-pointer"
-              >
-                <span className="text-sm font-serif">Σ</span> AutoSum
-              </button>
-            </div>
+                <div className={`${RIBBON_GROUP} last:border-r-0`}>
+                  <div className="flex items-center gap-1 h-8">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSortFilterOpen(false)
+                        setIsFindReplaceOpen((v) => !v)
+                      }}
+                      aria-label="Open Find and Replace panel"
+                      aria-expanded={isFindReplaceOpen}
+                      title="Find & Replace (Ctrl+F)"
+                      className={isFindReplaceOpen ? RIBBON_BTN_ACTIVE : RIBBON_BTN}
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Find &amp; Replace</span>
+                    </button>
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Find</span>
+                </div>
+              </>
+            )}
 
-            {/* Number Formatting */}
-            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
-              <label htmlFor="metron-number-format-select" className="sr-only">
-                Number format
-              </label>
-              <select
-                id="metron-number-format-select"
-                aria-label="Number format for selected cells"
-                value={activeCellFormat}
-                onChange={(e) => handleApplyNumberFormat(e.target.value as NumberFormatType)}
-                className="px-2 py-1 rounded-lg bg-white border border-zinc-200/80 text-xs font-medium text-zinc-800 focus:outline-none focus:border-[#107C41] cursor-pointer shadow-2xs"
-              >
-                {NUMBER_FORMAT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => handleApplyNumberFormat('currency')}
-                aria-label="Format selection as currency"
-                title="Currency ($)"
-                className={`w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center cursor-pointer transition-colors ${
-                  activeCellFormat === 'currency'
-                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41]'
-                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
-                }`}
-              >
-                $
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyNumberFormat('percentage')}
-                aria-label="Format selection as percentage"
-                title="Percentage (%)"
-                className={`w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center cursor-pointer transition-colors ${
-                  activeCellFormat === 'percentage'
-                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41]'
-                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
-                }`}
-              >
-                %
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyNumberFormat(activeCellFormat, true)}
-                aria-label="Apply current format to entire selected column"
-                title="Apply current number format to entire column"
-                className="px-2 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 text-[11px] font-medium text-zinc-700 cursor-pointer shadow-2xs whitespace-nowrap"
-              >
-                Format Col
-              </button>
-            </div>
+            {/* Formulas */}
+            {activeTab === 'formulas' && (
+              <>
+                <div className={RIBBON_GROUP}>
+                  <div className="flex items-center gap-1 h-8">
+                    <button
+                      type="button"
+                      onClick={handleAutoSum}
+                      title="Insert SUM formula above the active cell"
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#EAF5EE] hover:bg-emerald-100 text-[#0D361C] border border-emerald-200 font-bold text-xs cursor-pointer shadow-2xs transition-colors whitespace-nowrap"
+                    >
+                      <Sigma className="w-3.5 h-3.5 text-[#107C41]" /> AutoSum
+                    </button>
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Calculate</span>
+                </div>
 
-            {/* Sort & Filter */}
-            <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200">
-              <button
-                type="button"
-                onClick={() => handleSortColumn(activeCellCoords.col, 'asc')}
-                aria-label="Sort selected column ascending"
-                title="Sort A to Z"
-                className={`px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
-                  sortState?.column === activeCellCoords.col && sortState.sortOrder === 'asc'
-                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
-                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
-                }`}
-              >
-                ↑ A–Z
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSortColumn(activeCellCoords.col, 'desc')}
-                aria-label="Sort selected column descending"
-                title="Sort Z to A"
-                className={`px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
-                  sortState?.column === activeCellCoords.col && sortState.sortOrder === 'desc'
-                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
-                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
-                }`}
-              >
-                ↓ Z–A
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFindReplaceOpen(false)
-                  setIsSortFilterOpen((v) => !v)
-                }}
-                aria-label="Open Sort and Filter panel"
-                aria-expanded={isSortFilterOpen}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
-                  isSortFilterOpen || activeFilters.length > 0 || sortState
-                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
-                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
-                }`}
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                </svg>
-                <span>Filter</span>
-                {activeFilters.length > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-[#107C41] text-white text-[10px] font-bold">
-                    {activeFilters.length}
-                  </span>
-                )}
-              </button>
-              {(sortState || activeFilters.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleClearSort()
-                    handleClearAllFilters()
-                  }}
-                  aria-label="Clear all sorting and filters"
-                  title="Clear Sort & Filters"
-                  className="px-2 py-1 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 text-[11px] font-semibold cursor-pointer"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
+                <div className={`${RIBBON_GROUP} last:border-r-0`}>
+                  <div className="flex items-center gap-1 h-8">
+                    {['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN', 'IF'].map((fn) => (
+                      <button
+                        key={fn}
+                        type="button"
+                        title={`Insert =${fn}() into ${activeCellAddress}`}
+                        onClick={() => {
+                          const formula = `=${fn}()`
+                          setFormulaValue(formula)
+                          if (hotInstanceRef.current) {
+                            const { row, col } = activeCellCoords
+                            hotInstanceRef.current.setDataAtCell(row, col, formula)
+                            updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
+                          }
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-zinc-200 bg-white text-xs font-mono font-bold text-zinc-700 hover:border-[#107C41]/50 hover:bg-emerald-50 hover:text-[#107C41] transition-colors cursor-pointer shadow-2xs"
+                      >
+                        {fn}
+                      </button>
+                    ))}
+                    <span className="ml-2 text-[10px] text-zinc-400 hidden md:inline whitespace-nowrap">
+                      Inserts into <strong className="font-mono text-zinc-600 font-semibold">{activeCellAddress}</strong>
+                    </span>
+                  </div>
+                  <span className={RIBBON_GROUP_LABEL}>Functions</span>
+                </div>
+              </>
+            )}
 
-            {/* Find & Replace */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSortFilterOpen(false)
-                  setIsFindReplaceOpen((v) => !v)
-                }}
-                aria-label="Open Find and Replace panel"
-                aria-expanded={isFindReplaceOpen}
-                title="Find & Replace (Ctrl+F)"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer shadow-2xs transition-colors ${
-                  isFindReplaceOpen
-                    ? 'bg-emerald-50 border-[#107C41] text-[#107C41] font-semibold'
-                    : 'bg-white border-zinc-200/80 hover:bg-zinc-100 text-zinc-700'
-                }`}
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                <span>Find &amp; Replace</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* AI Assistant */}
-        {activeTab === 'ai' && (
-          <div className="flex-1 flex flex-col gap-2 w-full py-0.5">
-            <div className="flex flex-col sm:flex-row items-center gap-2 w-full">
-              <div className="relative flex-1 w-full">
-                <input
-                  type="text"
-                  value={aiInstruction}
-                  onChange={(e) => setAiInstruction(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleAiModify()
-                  }}
-                  placeholder="Ask Metron Agent to edit spreadsheet or create charts (e.g. 'Add a 15% tax column', 'Create pie chart for expenses')…"
-                  disabled={isAiProcessing}
-                  className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs focus:outline-none focus:border-[#107C41] focus:ring-1 focus:ring-[#107C41]"
-                />
+            {/* AI Assistant */}
+            {activeTab === 'ai' && (
+              <div className="flex-1 flex flex-col justify-center gap-1.5 w-full py-0.5">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full">
+                  <div className="relative flex-1 w-full">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={aiInstruction}
+                      onChange={(e) => setAiInstruction(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAiModify()
+                      }}
+                      placeholder="Ask Metron Agent to edit this sheet or build charts (e.g. 'Add a 15% tax column')…"
+                      disabled={isAiProcessing}
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-zinc-200 bg-white text-xs placeholder:text-zinc-400 focus:outline-none focus:border-[#107C41] focus:ring-1 focus:ring-[#107C41]/30 disabled:opacity-60"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAiModify()}
+                    disabled={isAiProcessing || !aiInstruction.trim()}
+                    className="inline-flex items-center justify-center gap-1.5 h-8 px-4 rounded-lg bg-[#107C41] hover:bg-[#0D6234] text-white font-semibold text-xs disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer shadow-2xs"
+                  >
+                    {isAiProcessing ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Agent Working…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Run Agent</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Try</span>
+                  {[
+                    ['Add a 15% Tax column', '+ Tax'],
+                    ['Add a Summary Total row at the bottom', 'Σ Totals'],
+                  ].map(([prompt, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => handleAiModify(prompt)}
+                      disabled={isAiProcessing}
+                      className="inline-flex items-center h-6 px-2 rounded-md bg-white border border-zinc-200 text-zinc-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#107C41] transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleGenerateCharts}
+                    disabled={isGeneratingCharts}
+                    className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-white border border-zinc-200 text-zinc-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#107C41] transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                  >
+                    <BarChart3 className="w-3 h-3" />
+                    {isGeneratingCharts ? 'Building Charts…' : 'Chart Slides'}
+                  </button>
+                </div>
               </div>
-              <button
-                onClick={() => handleAiModify()}
-                disabled={isAiProcessing || !aiInstruction.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#107C41] hover:bg-[#0D6234] text-white font-semibold text-xs disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer shadow-2xs"
-              >
-                {isAiProcessing ? (
-                  <>
-                    <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                    </svg>
-                    <span>Agent Working…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Run Agent</span>
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-              <span className="text-zinc-400 font-medium text-[10px]">Quick:</span>
-              {[
-                ['Add a 15% Tax column', '+ Tax'],
-                ['Add a Summary Total row at the bottom', 'Σ Totals'],
-                ['Create executive charts for this data', '📊 Generate Charts'],
-              ].map(([prompt, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => handleAiModify(prompt)}
-                  className="px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 hover:text-[#107C41] text-zinc-600 border border-zinc-200 transition-colors cursor-pointer shadow-2xs"
-                >
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-medium hidden md:inline-flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Gemini Tool Calling
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Insert */}
-        {activeTab === 'insert' && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={handleInsertRow}
-              className="px-3 py-1.5 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 font-medium text-xs cursor-pointer shadow-2xs"
-            >
-              + Insert Row Below
-            </button>
-            <button
-              onClick={handleInsertCol}
-              className="px-3 py-1.5 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 font-medium text-xs cursor-pointer shadow-2xs"
-            >
-              + Insert Column Right
-            </button>
-            <div className="h-5 w-px bg-zinc-200 mx-1" />
-            <button
-              onClick={handleGenerateCharts}
-              disabled={isGeneratingCharts}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#107C41] font-semibold text-xs border border-emerald-300/80 cursor-pointer disabled:opacity-50 shadow-2xs"
-            >
-              {isGeneratingCharts ? (
-                <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-              ) : (
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                </svg>
-              )}
-              {isGeneratingCharts ? 'Generating Charts…' : '+ AI Chart Slides'}
-            </button>
-          </div>
-        )}
-
-        {/* Formulas */}
-        {activeTab === 'formulas' && (
-          <div className="flex items-center gap-2">
-            {['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN', 'IF'].map((fn) => (
-              <button
-                key={fn}
-                onClick={() => {
-                  const formula = `=${fn}()`
-                  setFormulaValue(formula)
-                  if (hotInstanceRef.current) {
-                    const { row, col } = activeCellCoords
-                    hotInstanceRef.current.setDataAtCell(row, col, formula)
-                    updateData(hotInstanceRef.current.getSourceData() as Array<Array<string | number | boolean>>)
-                  }
-                }}
-                className="px-3 py-1 rounded-lg bg-white border border-zinc-200/80 hover:bg-zinc-100 font-mono text-xs font-bold text-[#107C41] cursor-pointer shadow-2xs"
-              >
-                {fn}
-              </button>
-            ))}
-          </div>
-        )}
+            )}
           </div>
         </>
       )}
@@ -2025,11 +2055,10 @@ export default function ExcelSpreadsheet({
         <button
           type="button"
           onClick={() => scrollToSlide(0)}
-          className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer ${
-            activeSlide === 0
+          className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer ${activeSlide === 0
               ? 'bg-[#107C41] scale-125 ring-2 ring-emerald-300 shadow-xs'
               : 'bg-zinc-300 hover:bg-zinc-400'
-          }`}
+            }`}
           title="Slide 1: Spreadsheet"
         />
 
@@ -2038,11 +2067,10 @@ export default function ExcelSpreadsheet({
             key={i}
             type="button"
             onClick={() => scrollToSlide(i + 1)}
-            className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer ${
-              activeSlide === i + 1
+            className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer ${activeSlide === i + 1
                 ? 'bg-[#107C41] scale-125 ring-2 ring-emerald-300 shadow-xs'
                 : 'bg-zinc-300 hover:bg-zinc-400'
-            }`}
+              }`}
             title={`Slide ${i + 2}: Chart ${i + 1}`}
           />
         ))}
@@ -2051,11 +2079,10 @@ export default function ExcelSpreadsheet({
           <button
             type="button"
             onClick={() => scrollToSlide(1)}
-            className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer ${
-              activeSlide === 1
+            className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer ${activeSlide === 1
                 ? 'bg-[#107C41] scale-125 ring-2 ring-emerald-300 shadow-xs'
                 : 'bg-zinc-300 hover:bg-zinc-400'
-            }`}
+              }`}
             title="Slide 2: Charts Placeholder"
           />
         )}
@@ -2102,15 +2129,13 @@ export default function ExcelSpreadsheet({
                 type="button"
                 disabled={isUpdatingShare}
                 onClick={() => handleToggleShare(!isPublic)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
-                  isPublic ? 'bg-[#107C41]' : 'bg-zinc-300'
-                }`}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${isPublic ? 'bg-[#107C41]' : 'bg-zinc-300'
+                  }`}
                 aria-pressed={isPublic}
               >
                 <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${
-                    isPublic ? 'translate-x-6' : 'translate-x-1'
-                  }`}
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${isPublic ? 'translate-x-6' : 'translate-x-1'
+                    }`}
                 />
               </button>
             </div>

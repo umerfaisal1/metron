@@ -8,6 +8,18 @@ import SignOutButton from '@/components/SignOutButton'
 import ImportModal from '@/components/dashboard/ImportModal'
 import { parseSpreadsheetBuffer } from '@/lib/spreadsheet/fileParser'
 import { ColumnDef } from '@/components/spreadsheet/ExcelSpreadsheet'
+import {
+  Sparkles,
+  Table2,
+  Presentation as PresentationIcon,
+  ArrowRight,
+  Paperclip,
+  Plus,
+  Upload,
+  Trash2,
+  Loader2,
+  FileSpreadsheet,
+} from 'lucide-react'
 
 interface SpreadsheetSummary {
   id: string
@@ -26,9 +38,28 @@ interface SpreadsheetSummary {
   }
 }
 
+interface PresentationSummary {
+  id: string
+  title: string
+  subtitle?: string
+  themeId?: string
+  slides?: Array<{ id: string }>
+  updatedAt?: string
+  updated_at?: string
+}
+
+type DashboardTab = 'create' | 'spreadsheets' | 'presentations'
+
 interface DashboardViewProps {
   userEmail?: string | null
   userName?: string
+}
+
+const formatDate = (value?: string) => {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export default function DashboardView({
@@ -38,40 +69,59 @@ export default function DashboardView({
   const displayIdentity = userEmail || userName || 'Account'
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [activeTab, setActiveTab] = useState<DashboardTab>('create')
   const [promptInput, setPromptInput] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
+  const [generateError, setGenerateError] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [savedSheets, setSavedSheets] = useState<SpreadsheetSummary[]>([])
   const [loadingSheets, setLoadingSheets] = useState(true)
+  const [savedPresentations, setSavedPresentations] = useState<PresentationSummary[]>([])
+  const [loadingPresentations, setLoadingPresentations] = useState(true)
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
 
-  // Fetch saved spreadsheets from Supabase
+  // Fetch saved spreadsheets and presentations
   useEffect(() => {
     let isMounted = true
-    const fetchSheets = async () => {
-      try {
-        const res = await fetch('/api/spreadsheets')
-        if (res.ok) {
-          const json = await res.json()
-          if (isMounted && Array.isArray(json.spreadsheets)) {
+
+    const fetchWorkspace = async () => {
+      const [sheetsRes, presentationsRes] = await Promise.allSettled([
+        fetch('/api/spreadsheets'),
+        fetch('/api/presentations'),
+      ])
+
+      if (!isMounted) return
+
+      if (sheetsRes.status === 'fulfilled' && sheetsRes.value.ok) {
+        try {
+          const json = await sheetsRes.value.json()
+          if (Array.isArray(json.spreadsheets)) {
             setSavedSheets(json.spreadsheets)
           }
-        }
-      } catch (e) {
-        console.warn('Could not load saved spreadsheets from Supabase:', e)
-      } finally {
-        if (isMounted) {
-          setLoadingSheets(false)
+        } catch (e) {
+          console.warn('Could not parse spreadsheets response:', e)
         }
       }
+      setLoadingSheets(false)
+
+      if (presentationsRes.status === 'fulfilled' && presentationsRes.value.ok) {
+        try {
+          const json = await presentationsRes.value.json()
+          if (Array.isArray(json.presentations)) {
+            setSavedPresentations(json.presentations)
+          }
+        } catch (e) {
+          console.warn('Could not parse presentations response:', e)
+        }
+      }
+      setLoadingPresentations(false)
     }
 
-    fetchSheets()
+    fetchWorkspace()
     return () => {
       isMounted = false
     }
   }, [])
-
 
   // Generate spreadsheet with Gemini and navigate to /sheets/[id]
   const handleGenerate = async (customPrompt?: string) => {
@@ -79,6 +129,7 @@ export default function DashboardView({
     if (!promptToUse) return
 
     setIsGenerating(true)
+    setGenerateError(null)
 
     try {
       const res = await fetch('/api/generate', {
@@ -98,7 +149,7 @@ export default function DashboardView({
       }
     } catch (err: unknown) {
       console.error('Generation error:', err)
-      alert(err instanceof Error ? err.message : 'Generation failed. Please try again.')
+      setGenerateError(err instanceof Error ? err.message : 'Generation failed. Please try again.')
       setIsGenerating(false)
     }
   }
@@ -193,31 +244,42 @@ export default function DashboardView({
     }
   }
 
-  const suggestedPrompts = [
+  // Delete presentation
+  const handleDeletePresentation = async (e: React.MouseEvent, id: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!confirm('Are you sure you want to delete this presentation?')) return
+
+    try {
+      const res = await fetch(`/api/presentations?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      })
+      if (res.ok) {
+        setSavedPresentations((prev) => prev.filter((p) => p.id !== id))
+      }
+    } catch (err) {
+      console.error('Delete presentation error:', err)
+    }
+  }
+
+  const navItems = [
+    { id: 'create' as const, label: 'Create', Icon: Sparkles, count: null as number | null },
     {
-      title: 'Monthly Mess Food & Expense Tracker',
-      prompt: 'Make me a custom monthly expense calculator with calendar days for mess food at Rs. 500/day, category totals, and overall expenditure.',
-      tag: 'Personal Finance',
+      id: 'spreadsheets' as const,
+      label: 'Spreadsheets',
+      Icon: Table2,
+      count: loadingSheets ? null : savedSheets.length,
     },
     {
-      title: 'Q4 Enterprise Sales Pipeline',
-      prompt: 'Q4 Enterprise Sales Pipeline with deal sizes, win probabilities, owners, and weighted ARR calculations.',
-      tag: 'Sales & Revenue',
-    },
-    {
-      title: 'Startup 12-Month Runway & Burn Forecast',
-      prompt: 'Startup 12-month runway and cash burn forecast with monthly burn rate and runway calculation.',
-      tag: 'Finance & Planning',
-    },
-    {
-      title: 'Marketing Campaign ROI & Attribution',
-      prompt: 'Marketing campaign ROI tracker with ad spend, lead conversions, CAC, and channel revenue.',
-      tag: 'Marketing',
+      id: 'presentations' as const,
+      label: 'Presentations',
+      Icon: PresentationIcon,
+      count: loadingPresentations ? null : savedPresentations.length,
     },
   ]
 
   return (
-    <div className="min-h-screen bg-[#F8FAF8] text-[#0D1F14] flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F7F8F7] text-[#0D1F14] flex font-sans">
       <input
         ref={fileInputRef}
         type="file"
@@ -226,10 +288,10 @@ export default function DashboardView({
         className="hidden"
       />
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 h-16 bg-white/95 backdrop-blur border-b border-[#E5EAE7] px-4 sm:px-8 flex items-center justify-between">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="relative h-8 w-28">
+      {/* ── Desktop Sidebar ─────────────────────────────────────────────── */}
+      <aside className="hidden md:flex fixed inset-y-0 left-0 z-30 w-60 lg:w-64 flex-col bg-white border-r border-zinc-200">
+        <div className="h-16 px-5 flex items-center border-b border-zinc-100">
+          <Link href="/dashboard" className="relative h-8 w-28">
             <Image
               src="/logo.png"
               alt="Metron Logo"
@@ -237,239 +299,401 @@ export default function DashboardView({
               priority
               className="object-contain object-left"
             />
+          </Link>
+        </div>
+
+        <nav aria-label="Dashboard navigation" className="flex-1 px-3 py-4 space-y-1">
+          {navItems.map(({ id, label, Icon, count }) => {
+            const isActive = activeTab === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[#EAF5EE] text-[#0D361C] font-semibold'
+                    : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 font-medium'
+                }`}
+              >
+                <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-[#107C41]' : 'text-zinc-400'}`} />
+                <span>{label}</span>
+                {count !== null && (
+                  <span
+                    className={`ml-auto text-[11px] tabular-nums ${
+                      isActive ? 'text-[#0D361C]/60' : 'text-zinc-400'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-zinc-100 space-y-3">
+          <div className="flex items-center gap-2.5 px-1 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[#0D361C] text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+              {displayIdentity.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div
+                className="text-xs font-semibold text-zinc-900 truncate"
+                title={userEmail || undefined}
+              >
+                {displayIdentity}
+              </div>
+              <div className="text-[10px] text-zinc-400">Signed in</div>
+            </div>
           </div>
-        </Link>
+          <SignOutButton className="w-full justify-center" />
+        </div>
+      </aside>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-[#F4F7F4] border border-[#DCE4DE] text-zinc-800 transition-colors shadow-2xs cursor-pointer"
-          >
-            <svg className="w-3.5 h-3.5 text-[#0D361C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
-            <span>Import Spreadsheet</span>
-          </button>
-
-          <button
-            onClick={handleCreateBlank}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-[#F4F7F4] border border-[#DCE4DE] text-zinc-800 transition-colors shadow-2xs cursor-pointer"
-          >
-            <svg className="w-3.5 h-3.5 text-[#0D361C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            <span>+ Blank Workbook</span>
-          </button>
-
-          <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-[#E5EAE7]">
+      {/* ── Main Column ─────────────────────────────────────────────────── */}
+      <div className="flex-1 md:pl-60 lg:pl-64 flex flex-col min-h-screen min-w-0">
+        {/* Mobile header */}
+        <header className="md:hidden sticky top-0 z-30 h-14 bg-white border-b border-zinc-200 px-4 flex items-center justify-between">
+          <Link href="/dashboard" className="relative h-7 w-24">
+            <Image
+              src="/logo.png"
+              alt="Metron Logo"
+              fill
+              priority
+              className="object-contain object-left"
+            />
+          </Link>
+          <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-full bg-[#0D361C] text-white flex items-center justify-center font-bold text-xs">
               {displayIdentity.charAt(0).toUpperCase()}
             </div>
-            <span className="text-xs font-medium text-zinc-700" title={userEmail || undefined}>{displayIdentity}</span>
-            <SignOutButton className="p-1 border-0 hover:bg-red-50 text-zinc-400 hover:text-red-600 rounded-lg text-xs" />
+            <SignOutButton className="px-2 py-1.5 text-xs" />
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Dashboard Canvas */}
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Welcome Headline */}
-        <div className="text-center space-y-2 max-w-2xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#EAF5EE] text-[#0D361C] border border-[#CDE5D5] shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            AI Spreadsheets & Instant Visualizations
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0D1F14]">
-            Describe any spreadsheet. Metron generates it.
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-500 leading-relaxed">
-            Enter your requirements in plain English, or upload an existing Excel/CSV file. Metron builds live columns, calculations, and automatically renders executive Apache ECharts.
-          </p>
+        {/* Mobile tabs */}
+        <div className="md:hidden bg-white border-b border-zinc-200 px-2 flex">
+          {navItems.map(({ id, label, Icon }) => {
+            const isActive = activeTab === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-2.5 text-xs border-b-2 transition-colors cursor-pointer ${
+                  isActive
+                    ? 'text-[#107C41] border-[#107C41] font-semibold'
+                    : 'text-zinc-500 border-transparent font-medium'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{label}</span>
+              </button>
+            )
+          })}
         </div>
 
-        {/* AI Prompt Input Card */}
-        <section className="rounded-2xl bg-white border border-[#D7E4DC] p-5 sm:p-7 shadow-sm transition-all focus-within:border-[#0D361C] focus-within:ring-3 focus-within:ring-[#0D361C]/10">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              handleGenerate()
-            }}
-            className="space-y-4"
-          >
-            <div className="relative">
-              <textarea
-                rows={3}
-                value={promptInput}
-                onChange={(e) => setPromptInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+        <main className="flex-1 flex flex-col">
+          {/* ── CREATE TAB ──────────────────────────────────────────────── */}
+          {activeTab === 'create' && (
+            <section className="flex-1 flex items-center justify-center px-5 sm:px-8 py-16">
+              <div className="w-full max-w-2xl">
+                <h1 className="text-3xl sm:text-4xl md:text-[44px] font-bold tracking-tight text-[#0D1F14] text-center leading-tight">
+                  Soon to be your best work
+                </h1>
+
+                <form
+                  onSubmit={(e) => {
                     e.preventDefault()
                     handleGenerate()
-                  }
-                }}
-                disabled={isGenerating}
-                placeholder="Describe your spreadsheet in plain English… e.g. 'Make me a monthly expense calculator with calendar days for mess food at Rs. 500/day, category totals, and overall expenditure.'"
-                className="w-full resize-none text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none leading-relaxed bg-transparent"
-              />
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#EDF2EE]">
-              <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Powered by Gemini API, Handsontable & Apache ECharts</span>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#F4F7F4] hover:bg-[#EAEFEA] text-zinc-700 transition-colors cursor-pointer"
+                  }}
+                  className="mt-8"
                 >
-                  Upload File instead
-                </button>
+                  <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm transition-all focus-within:border-[#0D361C]/40 focus-within:ring-4 focus-within:ring-[#0D361C]/5">
+                    <label htmlFor="dashboard-prompt" className="sr-only">
+                      Describe the spreadsheet you want to create
+                    </label>
+                    <textarea
+                      id="dashboard-prompt"
+                      rows={4}
+                      value={promptInput}
+                      onChange={(e) => setPromptInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          handleGenerate()
+                        }
+                      }}
+                      disabled={isGenerating}
+                      placeholder="Describe the spreadsheet you want to create…"
+                      className="w-full resize-none bg-transparent px-5 pt-4 pb-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none leading-relaxed disabled:opacity-60"
+                    />
+                    <div className="flex items-center justify-between gap-3 px-3 py-2.5 border-t border-zinc-100">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={isUploading || isGenerating}
+                          title="Upload .xlsx, .xls, or .csv"
+                          aria-label="Upload a spreadsheet file"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {isUploading ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Paperclip className="w-4 h-4" />
+                          )}
+                        </button>
+                        <span className="text-[11px] text-zinc-400 truncate">
+                          {isUploading ? 'Uploading file…' : 'Attach a file (optional)'}
+                        </span>
+                      </div>
 
-                <button
-                  type="submit"
-                  disabled={isGenerating || !promptInput.trim()}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#0D361C] hover:bg-[#144D28] active:bg-[#082211] disabled:opacity-50 disabled:cursor-not-allowed shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                >
-                  {isGenerating ? (
-                    <>
-                      <svg className="w-4 h-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                      </svg>
-                      <span>Generating Spreadsheet…</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Generate & Open in Excel</span>
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                      </svg>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </form>
-        </section>
-
-        {/* Suggested Quick Prompts Grid */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold text-zinc-600 uppercase tracking-wider">
-              Try a Popular Prompt
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {suggestedPrompts.map((item, idx) => (
-              <div
-                key={idx}
-                onClick={() => {
-                  setPromptInput(item.prompt)
-                  handleGenerate(item.prompt)
-                }}
-                className="p-4 rounded-xl bg-white border border-[#E5EAE7] hover:border-[#107C41] hover:shadow-xs transition-all cursor-pointer group flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-xs font-bold text-zinc-900 group-hover:text-[#107C41] transition-colors">
-                      {item.title}
-                    </h3>
-                    <span className="text-[10px] font-semibold text-emerald-800 bg-[#EAF5EE] px-2 py-0.5 rounded-md">
-                      {item.tag}
-                    </span>
+                      <button
+                        type="submit"
+                        disabled={isGenerating || isUploading || !promptInput.trim()}
+                        className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold text-white bg-[#0D361C] hover:bg-[#144D28] disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {isGenerating ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Generating…</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Generate</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-zinc-500 line-clamp-2">
-                    {item.prompt}
+                </form>
+
+                {generateError && (
+                  <div className="mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700">
+                    {generateError}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* ── SPREADSHEETS TAB ────────────────────────────────────────── */}
+          {activeTab === 'spreadsheets' && (
+            <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10">
+              <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight text-zinc-900">Spreadsheets</h1>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    {loadingSheets
+                      ? 'Loading…'
+                      : `${savedSheets.length} ${savedSheets.length === 1 ? 'spreadsheet' : 'spreadsheets'}`}
                   </p>
                 </div>
-                <div className="mt-3 flex items-center justify-end text-[11px] font-semibold text-[#107C41] group-hover:translate-x-0.5 transition-transform">
-                  Generate →
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCreateBlank}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Blank workbook
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsImportModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import
+                  </button>
                 </div>
               </div>
-            ))}
-          </div>
-        </section>
 
-        {/* Saved Spreadsheets List */}
-        <section className="space-y-3 pt-4">
-          <div className="flex items-center justify-between pb-2 border-b border-[#EAEFEA]">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-zinc-900 tracking-tight">
-                Your Spreadsheets
-              </h2>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EAEFEA] text-[#0D361C]">
-                {savedSheets.length}
-              </span>
-            </div>
-            <span className="text-[11px] text-zinc-400">Stored in Supabase PostgreSQL</span>
-          </div>
+              {loadingSheets ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="h-32 rounded-xl bg-white border border-zinc-200 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : savedSheets.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-300 bg-white/60 px-6 py-16 text-center">
+                  <div className="w-12 h-12 mx-auto rounded-xl bg-zinc-100 text-zinc-500 flex items-center justify-center mb-3">
+                    <FileSpreadsheet className="w-5 h-5" />
+                  </div>
+                  <h2 className="text-sm font-semibold text-zinc-900">No spreadsheets yet</h2>
+                  <p className="text-xs text-zinc-500 mt-1 max-w-sm mx-auto">
+                    Create one from the Create tab, start a blank workbook, or import an existing file.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {savedSheets.map((sheet) => (
+                    <div
+                      key={sheet.id}
+                      className="relative bg-white rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-sm transition-all"
+                    >
+                      <Link
+                        href={`/sheets/${sheet.id}`}
+                        className="block p-4 pr-10"
+                      >
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="w-6 h-6 rounded-md bg-[#EAF5EE] text-[#107C41] flex items-center justify-center flex-shrink-0">
+                            <Table2 className="w-3.5 h-3.5" />
+                          </span>
+                          <h3 className="text-sm font-semibold text-zinc-900 truncate">
+                            {sheet.title}
+                          </h3>
+                        </div>
 
-          {loadingSheets ? (
-            <div className="py-12 text-center text-xs text-zinc-400">Loading your spreadsheets…</div>
-          ) : savedSheets.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-white border border-[#E5EAE7] text-center space-y-2">
-              <p className="text-xs font-semibold text-zinc-700">No saved spreadsheets yet</p>
-              <p className="text-[11px] text-zinc-400">
-                Type a prompt above, click one of the popular ideas, or upload an Excel file to get started.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {savedSheets.map((sheet) => (
-                <Link
-                  key={sheet.id}
-                  href={`/sheets/${sheet.id}`}
-                  className="p-4 rounded-xl bg-white border border-[#E5EAE7] hover:border-[#107C41] hover:shadow-xs transition-all flex flex-col justify-between group"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="w-5 h-5 rounded bg-[#EAF5EE] text-[#107C41] flex items-center justify-center text-[10px] font-bold flex-shrink-0">
-                          X
-                        </span>
-                        <h3 className="text-xs font-bold text-zinc-900 group-hover:text-[#107C41] truncate transition-colors">
-                          {sheet.title}
-                        </h3>
-                      </div>
+                        {sheet.prompt && (
+                          <p className="text-xs text-zinc-500 line-clamp-2 mb-3">
+                            &ldquo;{sheet.prompt}&rdquo;
+                          </p>
+                        )}
+
+                        <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                          <span className="truncate">
+                            {Array.isArray(sheet.data) ? sheet.data.length : 0} rows •{' '}
+                            {Array.isArray(sheet.columns) ? sheet.columns.length : 0} cols
+                            {sheet.metadata?.chartCount
+                              ? ` • ${sheet.metadata.chartCount} ${
+                                  sheet.metadata.chartCount === 1 ? 'chart' : 'charts'
+                                }`
+                              : ''}
+                          </span>
+                          {sheet.updated_at && (
+                            <span className="flex-shrink-0">{formatDate(sheet.updated_at)}</span>
+                          )}
+                        </div>
+                      </Link>
 
                       <button
                         type="button"
                         onClick={(e) => handleDeleteSheet(e, sheet.id)}
-                        className="text-zinc-300 hover:text-red-600 p-1 rounded transition-colors cursor-pointer"
-                        title="Delete"
+                        className="absolute top-3 right-2.5 p-1.5 rounded-md text-zinc-300 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                        title="Delete spreadsheet"
+                        aria-label={`Delete ${sheet.title}`}
                       >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-
-                    {sheet.prompt && (
-                      <p className="text-[11px] text-zinc-500 line-clamp-2 mb-3">
-                        &ldquo;{sheet.prompt}&rdquo;
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-[10px] text-zinc-400">
-                    <span>
-                      {Array.isArray(sheet.data) ? sheet.data.length : 0} rows • {Array.isArray(sheet.columns) ? sheet.columns.length : 0} cols
-                      {sheet.metadata?.chartCount ? ` • ${sheet.metadata.chartCount} ${sheet.metadata.chartCount === 1 ? 'chart' : 'charts'}` : ''}
-                    </span>
-                    <span className="text-[#107C41] font-semibold group-hover:underline">
-                      Open Excel & Charts →
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
+                  ))}
+                </div>
+              )}
+            </section>
           )}
-        </section>
-      </main>
+
+          {/* ── PRESENTATIONS TAB ───────────────────────────────────────── */}
+          {activeTab === 'presentations' && (
+            <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10">
+              <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight text-zinc-900">Presentations</h1>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    {loadingPresentations
+                      ? 'Loading…'
+                      : `${savedPresentations.length} ${
+                          savedPresentations.length === 1 ? 'presentation' : 'presentations'
+                        }`}
+                  </p>
+                </div>
+                <Link
+                  href="/presentations"
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold text-white bg-[#0D361C] hover:bg-[#144D28] shadow-xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New presentation
+                </Link>
+              </div>
+
+              {loadingPresentations ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="h-36 rounded-xl bg-white border border-zinc-200 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : savedPresentations.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-300 bg-white/60 px-6 py-16 text-center">
+                  <div className="w-12 h-12 mx-auto rounded-xl bg-zinc-100 text-zinc-500 flex items-center justify-center mb-3">
+                    <PresentationIcon className="w-5 h-5" />
+                  </div>
+                  <h2 className="text-sm font-semibold text-zinc-900">No presentations yet</h2>
+                  <p className="text-xs text-zinc-500 mt-1 max-w-sm mx-auto mb-4">
+                    Turn a spreadsheet into a polished, editable slide deck.
+                  </p>
+                  <Link
+                    href="/presentations"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold text-white bg-[#0D361C] hover:bg-[#144D28] transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    New presentation
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {savedPresentations.map((deck) => (
+                    <div
+                      key={deck.id}
+                      className="relative bg-white rounded-xl border border-zinc-200 hover:border-zinc-300 hover:shadow-sm transition-all"
+                    >
+                      <Link
+                        href={`/presentations/${deck.id}`}
+                        className="block p-4 pr-10"
+                      >
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="w-6 h-6 rounded-md bg-[#EAF5EE] text-[#107C41] flex items-center justify-center flex-shrink-0">
+                            <PresentationIcon className="w-3.5 h-3.5" />
+                          </span>
+                          <h3 className="text-sm font-semibold text-zinc-900 truncate">
+                            {deck.title}
+                          </h3>
+                        </div>
+
+                        {deck.subtitle && (
+                          <p className="text-xs text-zinc-500 line-clamp-2 mb-3">{deck.subtitle}</p>
+                        )}
+
+                        <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                          <span className="truncate">
+                            {Array.isArray(deck.slides) ? deck.slides.length : 0}{' '}
+                            {Array.isArray(deck.slides) && deck.slides.length === 1 ? 'slide' : 'slides'}
+                            {deck.themeId ? ` • ${deck.themeId}` : ''}
+                          </span>
+                          {(deck.updatedAt || deck.updated_at) && (
+                            <span className="flex-shrink-0">
+                              {formatDate(deck.updatedAt || deck.updated_at)}
+                            </span>
+                          )}
+                        </div>
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeletePresentation(e, deck.id)}
+                        className="absolute top-3 right-2.5 p-1.5 rounded-md text-zinc-300 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                        title="Delete presentation"
+                        aria-label={`Delete ${deck.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </main>
+      </div>
 
       {/* Dashboard Import Modal */}
       <ImportModal
