@@ -13,6 +13,7 @@ import {
   PresentationTone,
 } from '@/lib/presentation/types'
 import { usePresentationStore } from '@/lib/store/usePresentationStore'
+import PresentationGeneratingState from './PresentationGeneratingState'
 
 interface SpreadsheetOption {
   id: string
@@ -212,6 +213,9 @@ export default function PresentationCreator({
         </div>
 
         {/* Focused Creation Card */}
+        {isGenerating ? (
+          <PresentationGeneratingState stage={generationStage} />
+        ) : (
         <form
           onSubmit={handleGenerate}
           className="bg-white rounded-2xl border border-[#DCE5DF] shadow-xs p-5 sm:p-7 space-y-6"
@@ -436,6 +440,7 @@ export default function PresentationCreator({
             </button>
           </div>
         </form>
+        )}
 
         {/* Saved Presentations */}
         <section className="space-y-3">
