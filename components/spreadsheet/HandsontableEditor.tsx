@@ -272,7 +272,7 @@ export default function HandsontableEditor({
       </div>
 
       {/* Handsontable Container */}
-      <div className="relative w-full overflow-hidden bg-white">
+      <div className="relative z-0 isolate w-full overflow-hidden bg-white">
         <div ref={containerRef} className="w-full text-xs" />
       </div>
 

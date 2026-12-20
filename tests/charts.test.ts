@@ -12,6 +12,7 @@ import {
 
 import {
   buildChartDataAndOption,
+  normalizeEChartsOption,
   METRON_PALETTE,
 } from '../lib/charts/aggregationEngine'
 
@@ -445,5 +446,66 @@ describe('Supabase Chart Persistence & Data Mapping', () => {
 
     assert.equal(upsertMap.size, 1, 'Duplicate chart entries must be collapsed into 1 record')
     assert.equal(upsertMap.get(`${rowA.spreadsheet_id}_${rowA.chart_id}`)?.title, 'Updated Title')
+  })
+})
+
+describe('Chart Label & Layout Overlap Prevention', () => {
+  it('configures hideOverlap, auto interval, and non-colliding legend on generated bar charts', () => {
+    const columns = [
+      { title: 'Category', type: 'text' },
+      { title: 'Amount (Rs.)', type: 'numeric' },
+    ]
+    const data = [
+      ['Transportation & Fuel', 1200],
+      ['Entertainment & Dining', 3400],
+      ['Groceries & Household', 5600],
+      ['Healthcare & Pharmacy', 2100],
+      ['Utilities & Internet', 4300],
+      ['Education & Books', 1800],
+    ]
+
+    const result = buildChartDataAndOption(
+      {
+        id: 'bar_overlap_check',
+        title: 'Expenses by Category',
+        description: 'Breakdown of expenses',
+        chartType: 'bar',
+        xAxisColumn: 'Category',
+        yAxisColumns: ['Amount (Rs.)'],
+        aggregation: 'sum',
+        explanation: 'Shows category totals',
+      },
+      columns,
+      data
+    )
+
+    const opt = result.echartsOption as any
+    assert.equal(opt.xAxis.axisLabel.hideOverlap, true)
+    assert.equal(opt.xAxis.axisLabel.interval, 'auto')
+    assert.equal(opt.xAxis.axisLabel.rotate, 35)
+    assert.equal(opt.yAxis.axisLabel.hideOverlap, true)
+    assert.equal(opt.legend.bottom, 6)
+    assert.equal(opt.legend.top, undefined)
+    assert.equal(opt.grid.containLabel, true)
+  })
+
+  it('normalizes legacy persisted options to eliminate axis and legend overlaps', () => {
+    const legacyOption: any = {
+      title: { text: 'Legacy Chart', subtext: 'Long subtitle', left: 'left', top: 8 },
+      legend: { data: ['Sales'], top: 10, right: 10 },
+      grid: { top: 60, bottom: 35, left: 15, containLabel: true },
+      xAxis: { type: 'category', data: ['A', 'B', 'C'], axisLabel: { fontSize: 11 } },
+      yAxis: { type: 'value', axisLabel: { fontSize: 11 } },
+      series: [{ type: 'bar', data: [10, 20, 30] }],
+    }
+
+    const normalized = normalizeEChartsOption(legacyOption) as any
+    assert.equal(normalized.title.subtext, undefined)
+    assert.equal(normalized.legend.top, undefined)
+    assert.equal(normalized.legend.bottom, 6)
+    assert.equal(normalized.xAxis.axisLabel.hideOverlap, true)
+    assert.equal(normalized.xAxis.axisLabel.interval, 'auto')
+    assert.equal(normalized.yAxis.axisLabel.hideOverlap, true)
+    assert.ok(normalized.grid.bottom >= 44)
   })
 })

@@ -1738,7 +1738,7 @@ export default function ExcelSpreadsheet({
       */}
       <div
         ref={slidesContainerRef}
-        className="flex-1 overflow-y-auto overflow-x-hidden bg-[#ECEAE5] py-8 sm:py-12 md:py-16 space-y-14 sm:space-y-20 md:space-y-24"
+        className="flex-1 overflow-y-auto overflow-x-hidden bg-[#ECEAE5] py-8 sm:py-12 md:py-16 space-y-14 sm:space-y-20 md:space-y-24 relative z-0"
         style={{ scrollSnapType: 'y proximity' }}
       >
         {/* ── SLIDE 0: SPREADSHEET SLIDE CARD ─────────────────────────────── */}
@@ -1857,7 +1857,7 @@ export default function ExcelSpreadsheet({
             </div>
 
             {/* Handsontable Grid Area */}
-            <div className="flex-1 w-full overflow-hidden bg-white relative">
+            <div className="flex-1 w-full overflow-hidden bg-white relative z-0 isolate">
               <div ref={containerRef} className="w-full h-full text-xs" />
 
               {!readOnly && (

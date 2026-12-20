@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import * as echarts from 'echarts'
 import { ProcessedChartData } from '@/lib/charts/types'
+import { normalizeEChartsOption } from '@/lib/charts/aggregationEngine'
 
 interface ChartSlideProps {
   chart: ProcessedChartData
@@ -36,7 +37,7 @@ export default function ChartSlide({
     }
     const instance = chartInstanceRef.current
     if (instance && chart.echartsOption) {
-      instance.setOption(chart.echartsOption, true)
+      instance.setOption(normalizeEChartsOption(chart.echartsOption), true)
       instance.resize()
     }
   }, [chart.echartsOption])

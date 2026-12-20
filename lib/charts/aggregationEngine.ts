@@ -177,14 +177,12 @@ export function buildChartDataAndOption(
 
     const unit = primaryY ? detectUnit(primaryY.title) : { prefix: '', suffix: '' }
 
-    const echartsOption: EChartsOption = {
+    const echartsOption: EChartsOption = normalizeEChartsOption({
       title: {
         text: recommendation.title,
-        subtext: recommendation.description,
-        left: 'center',
-        top: 8,
-        textStyle: { fontSize: 14, fontWeight: 'bold', color: '#0F172A' },
-        subtextStyle: { fontSize: 11, color: '#64748B' },
+        left: 12,
+        top: 6,
+        textStyle: { fontSize: 13, fontWeight: 'bold', color: '#0F172A' },
       },
       tooltip: {
         trigger: 'item',
@@ -198,7 +196,7 @@ export function buildChartDataAndOption(
       },
       legend: {
         orient: 'horizontal',
-        bottom: 8,
+        bottom: 6,
         left: 'center',
         type: 'scroll',
         textStyle: { fontSize: 11, color: '#475569' },
@@ -211,6 +209,7 @@ export function buildChartDataAndOption(
           radius: recommendation.options?.donut ? ['42%', '72%'] : '65%',
           center: ['50%', '50%'],
           avoidLabelOverlap: true,
+          labelLayout: { hideOverlap: true },
           itemStyle: {
             borderRadius: recommendation.options?.donut ? 6 : 4,
             borderColor: '#fff',
@@ -221,6 +220,8 @@ export function buildChartDataAndOption(
             formatter: '{b}: {d}%',
             fontSize: 11,
             color: '#334155',
+            overflow: 'truncate',
+            width: 110,
           },
           emphasis: {
             label: { show: true, fontSize: 12, fontWeight: 'bold' },
@@ -229,7 +230,7 @@ export function buildChartDataAndOption(
           data: pieData,
         },
       ],
-    }
+    })
 
     return {
       recommendation,
@@ -255,14 +256,12 @@ export function buildChartDataAndOption(
     const xUnit = detectUnit(xColTitle)
     const yUnit = primaryY ? detectUnit(primaryY.title) : { prefix: '', suffix: '' }
 
-    const echartsOption: EChartsOption = {
+    const echartsOption: EChartsOption = normalizeEChartsOption({
       title: {
         text: recommendation.title,
-        subtext: recommendation.description,
-        left: 'center',
-        top: 8,
-        textStyle: { fontSize: 14, fontWeight: 'bold', color: '#0F172A' },
-        subtextStyle: { fontSize: 11, color: '#64748B' },
+        left: 12,
+        top: 6,
+        textStyle: { fontSize: 13, fontWeight: 'bold', color: '#0F172A' },
       },
       tooltip: {
         trigger: 'item',
@@ -275,22 +274,27 @@ export function buildChartDataAndOption(
         },
       },
       grid: {
-        top: '18%',
-        right: '6%',
-        bottom: '15%',
-        left: '8%',
+        top: 60,
+        right: 24,
+        bottom: 48,
+        left: 20,
         containLabel: true,
       },
       xAxis: {
         type: 'value',
         name: xColTitle,
         nameLocation: 'middle',
-        nameGap: 28,
+        nameGap: 32,
+        nameTextStyle: { fontSize: 11, color: '#64748B' },
+        axisLabel: { hideOverlap: true, margin: 10, fontSize: 11, color: '#475569' },
         splitLine: { lineStyle: { type: 'dashed', color: '#E2E8F0' } },
       },
       yAxis: {
         type: 'value',
         name: primaryY ? primaryY.title : 'Value',
+        nameGap: 14,
+        nameTextStyle: { fontSize: 11, color: '#64748B' },
+        axisLabel: { hideOverlap: true, margin: 10, fontSize: 11, color: '#64748B' },
         splitLine: { lineStyle: { type: 'dashed', color: '#E2E8F0' } },
       },
       color: recommendation.colorPalette || METRON_PALETTE,
@@ -303,7 +307,7 @@ export function buildChartDataAndOption(
           itemStyle: { color: METRON_PALETTE[0] },
         },
       ],
-    }
+    })
 
     return {
       recommendation,
@@ -445,15 +449,22 @@ export function buildChartDataAndOption(
 
   // 7. Axes & Layout
   const primaryUnit = yColIndices[0] ? detectUnit(yColIndices[0].title) : { prefix: '', suffix: '' }
+  const maxCategoryLen = categories.reduce((max, c) => Math.max(max, (c || '').length), 0)
+  const shouldRotateLabels =
+    !isHorizontal && (categories.length > 5 || (categories.length > 3 && maxCategoryLen > 12))
 
   const categoryAxis = {
     type: 'category' as const,
     data: categories,
     axisLabel: {
-      rotate: categories.length > 7 && !isHorizontal ? 30 : 0,
+      interval: 'auto' as const,
+      hideOverlap: true,
+      rotate: shouldRotateLabels ? 35 : 0,
+      margin: 10,
       fontSize: 11,
       color: '#475569',
-      formatter: (val: string) => (val && val.length > 20 ? `${val.substring(0, 18)}…` : val),
+      ...(isHorizontal ? { width: 110, overflow: 'truncate' as const } : {}),
+      formatter: (val: string) => (val && val.length > 18 ? `${val.substring(0, 16)}…` : val),
     },
     axisTick: { alignWithLabel: true },
     splitLine: { show: false },
@@ -462,23 +473,34 @@ export function buildChartDataAndOption(
   const valueAxis = {
     type: 'value' as const,
     name: yColIndices.length === 1 ? yColIndices[0].title : '',
+    nameLocation: isHorizontal ? ('middle' as const) : ('end' as const),
+    nameGap: isHorizontal ? 30 : 12,
     nameTextStyle: { fontSize: 11, color: '#64748B' },
     splitLine: { lineStyle: { type: 'dashed' as const, color: '#E2E8F0' } },
     axisLabel: {
+      hideOverlap: true,
+      margin: 10,
       fontSize: 11,
       color: '#64748B',
-      formatter: (val: number) => `${primaryUnit.prefix}${val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val}${primaryUnit.suffix}`,
+      formatter: (val: number) => {
+        const abs = Math.abs(val)
+        const formatted =
+          abs >= 1_000_000
+            ? `${(val / 1_000_000).toFixed(1)}M`
+            : abs >= 1_000
+            ? `${(val / 1_000).toFixed(1)}k`
+            : `${val}`
+        return `${primaryUnit.prefix}${formatted}${primaryUnit.suffix}`
+      },
     },
   }
 
-  const echartsOption: EChartsOption = {
+  const echartsOption: EChartsOption = normalizeEChartsOption({
     title: {
       text: recommendation.title,
-      subtext: recommendation.description,
-      left: 'left',
-      top: 8,
-      textStyle: { fontSize: 14, fontWeight: 'bold', color: '#0F172A' },
-      subtextStyle: { fontSize: 11, color: '#64748B' },
+      left: 12,
+      top: 6,
+      textStyle: { fontSize: 13, fontWeight: 'bold', color: '#0F172A' },
     },
     tooltip: {
       trigger: 'axis',
@@ -498,16 +520,16 @@ export function buildChartDataAndOption(
     },
     legend: {
       data: yColIndices.map((y) => y.title),
-      top: 10,
-      right: 10,
+      bottom: 6,
+      left: 'center',
       type: 'scroll',
       textStyle: { fontSize: 11, color: '#475569' },
     },
     grid: {
-      top: 60,
-      right: 20,
-      bottom: categories.length > 7 && !isHorizontal ? 65 : 35,
-      left: 15,
+      top: 58,
+      right: 24,
+      bottom: shouldRotateLabels ? 56 : 44,
+      left: 16,
       containLabel: true,
     },
     toolbox: {
@@ -515,19 +537,115 @@ export function buildChartDataAndOption(
         saveAsImage: { title: 'Save Image', pixelRatio: 2 },
         restore: { title: 'Reset' },
       },
-      right: 15,
-      top: 8,
+      right: 12,
+      top: 4,
       iconStyle: { borderColor: '#94A3B8' },
     },
     xAxis: isHorizontal ? valueAxis : categoryAxis,
     yAxis: isHorizontal ? categoryAxis : valueAxis,
     color: recommendation.colorPalette || METRON_PALETTE,
     series,
-  }
+  })
 
   return {
     recommendation,
     echartsOption,
     calculatedPoints: categories.length,
   }
+}
+
+/**
+ * Normalizes any EChartsOption (including previously persisted options) so that
+ * axis labels, titles, legends, and toolboxes do not overlap.
+ */
+export function normalizeEChartsOption(option: EChartsOption): EChartsOption {
+  if (!option || typeof option !== 'object') return option
+
+  const next: Record<string, any> = { ...option }
+
+  // 1. Keep title single-line at top-left so it doesn't collide with grid/toolbox
+  if (next.title && typeof next.title === 'object' && !Array.isArray(next.title)) {
+    const titleObj = { ...next.title }
+    delete titleObj.subtext
+    delete titleObj.subtextStyle
+    titleObj.top = 6
+    titleObj.left = titleObj.left === 'center' ? 12 : (titleObj.left ?? 12)
+    titleObj.textStyle = {
+      fontSize: 13,
+      fontWeight: 'bold',
+      color: '#0F172A',
+      ...(titleObj.textStyle || {}),
+    }
+    next.title = titleObj
+  }
+
+  // 2. Move top-positioned legend to bottom so it never overlaps toolbox or title
+  if (next.legend && typeof next.legend === 'object' && !Array.isArray(next.legend)) {
+    const legendObj = { ...next.legend }
+    if (legendObj.top !== undefined || legendObj.right !== undefined) {
+      delete legendObj.top
+      delete legendObj.right
+      legendObj.bottom = 6
+      legendObj.left = 'center'
+    }
+    legendObj.type = legendObj.type || 'scroll'
+    next.legend = legendObj
+  }
+
+  // 3. Enforce hideOverlap & safe spacing on all axes
+  const normalizeAxis = (axis: any) => {
+    if (!axis || typeof axis !== 'object') return axis
+    const isCat = axis.type === 'category'
+    const existingLabel = axis.axisLabel && typeof axis.axisLabel === 'object' ? axis.axisLabel : {}
+    return {
+      ...axis,
+      axisLabel: {
+        ...existingLabel,
+        hideOverlap: true,
+        margin: existingLabel.margin ?? 10,
+        ...(isCat ? { interval: 'auto' } : {}),
+      },
+    }
+  }
+
+  if (next.xAxis) {
+    next.xAxis = Array.isArray(next.xAxis) ? next.xAxis.map(normalizeAxis) : normalizeAxis(next.xAxis)
+  }
+  if (next.yAxis) {
+    next.yAxis = Array.isArray(next.yAxis) ? next.yAxis.map(normalizeAxis) : normalizeAxis(next.yAxis)
+  }
+
+  // 4. Ensure grid contains labels and leaves room for title/toolbox & bottom legend
+  if (next.grid && typeof next.grid === 'object' && !Array.isArray(next.grid)) {
+    const gridObj = { ...next.grid }
+    gridObj.containLabel = true
+    if (typeof gridObj.top === 'number' && gridObj.top < 56) {
+      gridObj.top = 56
+    }
+    if (next.legend && typeof gridObj.bottom === 'number' && gridObj.bottom < 44) {
+      gridObj.bottom = 44
+    }
+    next.grid = gridObj
+  }
+
+  // 5. Ensure pie charts prevent label overlap and leave room for legend/title
+  if (Array.isArray(next.series)) {
+    next.series = next.series.map((s: any) => {
+      if (s && s.type === 'pie') {
+        return {
+          ...s,
+          avoidLabelOverlap: true,
+          labelLayout: { hideOverlap: true, ...(s.labelLayout || {}) },
+          label: {
+            overflow: 'truncate',
+            width: 110,
+            ...(s.label || {}),
+          },
+        }
+      }
+      return s
+    })
+  }
+
+  return next as EChartsOption
 }
