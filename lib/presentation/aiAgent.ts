@@ -373,24 +373,89 @@ Rules:
         slides?: Array<Partial<PresentationSlide> & { chartId?: string }>
       }
 
-      const chartMap = new Map<string, SlideChartSpec>()
+      const chartByKey = new Map<string, { spec: SlideChartSpec; index: number }>()
       chartSpecs.forEach((c, idx) => {
-        chartMap.set(c.chartId || `chart-${idx + 1}`, c)
+        if (c.chartId) {
+          chartByKey.set(c.chartId.trim(), { spec: c, index: idx })
+        }
+        chartByKey.set(`chart-${idx + 1}`, { spec: c, index: idx })
+        if (c.title) {
+          chartByKey.set(c.title.trim().toLowerCase(), { spec: c, index: idx })
+        }
       })
 
+      const usedChartIndices = new Set<number>()
+      const takeNextUnusedChart = (): SlideChartSpec | undefined => {
+        const nextIdx = chartSpecs.findIndex((_, idx) => !usedChartIndices.has(idx))
+        if (nextIdx >= 0) {
+          usedChartIndices.add(nextIdx)
+          return chartSpecs[nextIdx]
+        }
+        return chartSpecs[0]
+      }
+
       const mergedSlides: PresentationSlide[] = (args.slides || []).map((rawSlide, idx) => {
-        const matchedChart = rawSlide.chartId ? chartMap.get(rawSlide.chartId) : undefined
-        const sanitized = sanitizeSlide(
+        let matchedChart: SlideChartSpec | undefined
+        const lookupKeys = [
+          rawSlide.chartId?.trim(),
+          rawSlide.chartId?.trim().toLowerCase(),
+          rawSlide.title?.trim().toLowerCase(),
+        ].filter((k): k is string => Boolean(k))
+
+        for (const key of lookupKeys) {
+          const hit = chartByKey.get(key)
+          if (hit) {
+            matchedChart = hit.spec
+            usedChartIndices.add(hit.index)
+            break
+          }
+        }
+
+        if (!matchedChart && rawSlide.layout === 'chart_focus' && !rawSlide.chart) {
+          matchedChart = takeNextUnusedChart()
+        }
+
+        const resolvedLayout =
+          rawSlide.layout === 'chart_focus' && !matchedChart && !rawSlide.chart
+            ? 'executive_summary'
+            : rawSlide.layout
+
+        return sanitizeSlide(
           {
             ...rawSlide,
+            layout: resolvedLayout,
             chart: matchedChart || rawSlide.chart,
           },
           idx
         )
-        return sanitized
       })
 
       if (mergedSlides.length === 0) continue
+
+      // Ensure available charts are included if AI omitted chart_focus slides
+      if (chartSpecs.length > 0 && !mergedSlides.some((s) => Boolean(s.chart))) {
+        const chartSlides = chartSpecs.slice(0, 4).map((chart, cIdx) =>
+          sanitizeSlide(
+            {
+              layout: 'chart_focus',
+              title: chart.title,
+              subtitle: `${chart.chartType.toUpperCase()} Visualization`,
+              body: chart.explanation || `Visual breakdown of ${chart.title}.`,
+              chart,
+              bullets: chart.explanation ? [chart.explanation] : undefined,
+              speakerNotes:
+                chart.explanation || `Discuss the pattern shown in ${chart.title}.`,
+              sourceRefs: chart.chartId ? [`Metron Chart: ${chart.chartId}`] : undefined,
+            },
+            mergedSlides.length + cIdx
+          )
+        )
+        const insertBeforeIdx = mergedSlides.findIndex((s) =>
+          s.layout === 'table' || s.layout === 'recommendations' || s.layout === 'conclusion'
+        )
+        const insertAt = insertBeforeIdx >= 0 ? insertBeforeIdx : Math.max(mergedSlides.length - 1, 1)
+        mergedSlides.splice(insertAt, 0, ...chartSlides)
+      }
 
       // Ensure at least one table slide if dataset exists and AI omitted it
       if (

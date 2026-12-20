@@ -6,6 +6,7 @@ import { ProcessedChartData } from '@/lib/charts/types'
 import {
   analyzeDatasetForPresentation,
   extractChartSpecFromProcessedChart,
+  generateChartSpecsFromDataset,
   RawDatasetInput,
 } from '@/lib/presentation/dataAnalyzer'
 import { resolvePresentationProvider } from '@/lib/presentation/providers'
@@ -150,6 +151,13 @@ export async function POST(request: Request) {
         }
         chartSpecs.push(spec)
       })
+    }
+
+    // If no pre-saved charts exist (e.g. CSV/Excel upload or a sheet without saved charts),
+    // automatically generate data-grounded charts from the dataset.
+    if (chartSpecs.length === 0 && dataset && dataset.columns.length > 0 && dataset.data.length > 0) {
+      const autoCharts = await generateChartSpecsFromDataset(dataset)
+      chartSpecs.push(...autoCharts)
     }
 
     const datasetSummary =

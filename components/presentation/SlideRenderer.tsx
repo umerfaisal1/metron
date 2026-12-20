@@ -421,6 +421,23 @@ export default function SlideRenderer({
         )}
 
         {/* Chart Focus */}
+        {slide.layout === 'chart_focus' && !slide.chart && (
+          <div
+            className="flex-1 rounded-xl border border-dashed flex flex-col items-center justify-center p-6 text-center min-h-[220px]"
+            style={{
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              color: theme.colors.textMuted,
+            }}
+          >
+            <p className="text-sm font-semibold" style={{ color: theme.colors.textPrimary }}>
+              No chart attached to this slide
+            </p>
+            <p className="text-xs mt-1 max-w-sm">
+              Regenerate the presentation from a spreadsheet or dataset with numeric metrics to populate charts automatically.
+            </p>
+          </div>
+        )}
         {slide.layout === 'chart_focus' && slide.chart && (
           <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
             <div

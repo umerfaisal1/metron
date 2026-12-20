@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   analyzeDatasetForPresentation,
   extractChartSpecFromProcessedChart,
+  generateChartSpecsFromDataset,
 } from '../lib/presentation/dataAnalyzer'
 import { buildDeterministicDeck } from '../lib/presentation/aiAgent'
 import { resolvePresentationProvider } from '../lib/presentation/providers'
@@ -410,6 +411,32 @@ describe('Presentation Studio — CSV Regeneration & User Isolation', () => {
     } finally {
       ;(globalThis as { window?: unknown }).window = origWindow
       ;(globalThis as { localStorage?: unknown }).localStorage = origLocalStorage
+    }
+  })
+
+  it('auto-generates SlideChartSpecs from raw dataset when no workspace charts are saved', async () => {
+    const origKey = process.env.GEMINI_API_KEY
+    delete process.env.GEMINI_API_KEY
+    try {
+      const specs = await generateChartSpecsFromDataset({
+        title: 'Sales Breakdown',
+        columns: [
+          { title: 'Region', type: 'text' },
+          { title: 'Revenue', type: 'numeric' },
+        ],
+        data: [
+          ['North', 15000],
+          ['South', 9000],
+          ['East', 12000],
+          ['West', 7500],
+        ],
+      })
+
+      assert.ok(specs.length > 0)
+      assert.ok(specs[0].categories.length > 0)
+      assert.ok(specs[0].series.length > 0)
+    } finally {
+      if (origKey !== undefined) process.env.GEMINI_API_KEY = origKey
     }
   })
 })

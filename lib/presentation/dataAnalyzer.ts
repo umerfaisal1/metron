@@ -1,4 +1,6 @@
-import { analyzeSheet, parseNumericValue } from '@/lib/charts/analysisEngine'
+import { analyzeSheet, analyzeWorkbook, parseNumericValue } from '@/lib/charts/analysisEngine'
+import { recommendChartsWithAI } from '@/lib/charts/aiChartEngine'
+import { buildChartDataAndOption } from '@/lib/charts/aggregationEngine'
 import { evaluateGridFormulas } from '@/lib/charts/formulaEvaluator'
 import { ProcessedChartData } from '@/lib/charts/types'
 import { ColumnStatSummary, DatasetSummary, SlideChartSpec } from './types'
@@ -249,4 +251,44 @@ export function formatCompactNumber(val: number): string {
   if (abs >= 1_000_000) return `${(val / 1_000_000).toFixed(2)}M`
   if (abs >= 10_000) return `${(val / 1_000).toFixed(1)}K`
   return Number.isInteger(val) ? val.toLocaleString('en-US') : val.toFixed(2)
+}
+
+/**
+ * Automatically generates data-grounded `SlideChartSpec` items from a raw dataset
+ * when no pre-saved workspace charts are available (e.g. CSV/Excel uploads or new sheets).
+ */
+export async function generateChartSpecsFromDataset(
+  dataset: RawDatasetInput
+): Promise<SlideChartSpec[]> {
+  if (!dataset.columns?.length || !dataset.data?.length) return []
+
+  const workbookAnalysis = analyzeWorkbook(
+    dataset.title || 'Dataset',
+    [{ name: 'Sheet1', columns: dataset.columns, data: dataset.data }],
+    0
+  )
+
+  if (!workbookAnalysis.activeSheet.isSuitableForVisualization) {
+    return []
+  }
+
+  const aiResponse = await recommendChartsWithAI(workbookAnalysis, dataset.data)
+  if (!aiResponse.isSuitableForVisualization || !Array.isArray(aiResponse.charts)) {
+    return []
+  }
+
+  const specs: SlideChartSpec[] = []
+  for (const recommendation of aiResponse.charts.slice(0, 4)) {
+    try {
+      const processed = buildChartDataAndOption(recommendation, dataset.columns, dataset.data)
+      const spec = extractChartSpecFromProcessedChart(processed)
+      if (spec.categories.length > 0 && spec.series.length > 0) {
+        specs.push(spec)
+      }
+    } catch (err) {
+      console.warn(`Skipping auto-generated chart "${recommendation.title}":`, err)
+    }
+  }
+
+  return specs
 }
